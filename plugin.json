@@ -1,0 +1,16 @@
+{
+  "name": "Mighty Mouse",
+  "author": "SKIMMMILK",
+  "flags": [
+    "root"
+  ],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "utility",
+      "accessibility"
+    ],
+    "description": "Use Steam's Big Picture interface with only a mouse: row arrows, middle-drag scrolling, an on-screen dock, click-to-open keyboard, and mouse-button shortcuts for the Steam menu.",
+    "image": "https://raw.githubusercontent.com/SKIMMMILK/MightyMouse/main/assets/screenshot.jpg"
+  }
+}

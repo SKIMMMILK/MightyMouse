@@ -1,0 +1,26 @@
+# Publishing checklist (for the maintainer)
+
+Based on the DeckyHub author guide (deckyhub.com/authors.html) and the official
+decky-plugin-template README.
+
+## One-time setup
+1. (Done) Author name and GitHub user name are already filled in `LICENSE`, `package.json` and `plugin.json`.
+2. Create a public GitHub repository named `mighty-mouse` and upload this folder,
+   INCLUDING `pnpm-lock.yaml` (made by `pnpm i`; the release build needs it) but NOT `node_modules` or `dist`.
+3. Add a screenshot as `assets/screenshot.jpg` (used as the store image in `plugin.json`).
+
+## Every release
+1. Set `version` in `package.json` (e.g. 1.0.1) and update `CHANGELOG.md` / `RELEASE_NOTES.md`.
+2. Set `BUILD` in `src/index.tsx` and `main.py` to the same text.
+3. Push a tag `v` + version (`v1.0.1`). The GitHub Action builds the ZIP and makes the release.
+   Use `v1.1.0-rc.1` style tags for test (pre-)releases.
+4. Install that ZIP on a real device through Decky's Developer settings; test updating from the
+   previous version and uninstalling (nothing should be left in ~/homebrew/settings, logs, data).
+5. Check the Quick Access panel works with a controller alone.
+
+## Listing
+- DeckyHub: open an issue/PR in github.com/mazillka/deckyhub-registry or use the registry editor at
+  deckyhub.com/contribute/editor.html: repo `SKIMMMILK/MightyMouse`, plugin name
+  `Mighty Mouse`, category Accessibility/Utility, asset filter `Mighty-Mouse-*.zip`.
+- Official Decky store: follow the instructions in github.com/SteamDeckHomebrew/decky-plugin-database
+  (a pull request adding this repo as a submodule; their CI builds it and a human reviews it).
