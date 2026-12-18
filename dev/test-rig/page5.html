@@ -1,0 +1,15 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#1b2838;font-family:sans-serif;color:#fff;width:1280px;height:800px;overflow:hidden}
+#bar{height:40px;display:flex;justify-content:flex-end;gap:8px;padding:4px}
+#bar div{width:60px;height:32px;background:#333;border-radius:6px}
+#row{position:absolute;top:200px;left:0;width:1280px;height:260px;overflow-x:auto;display:flex;gap:12px;scrollbar-width:none}
+.tile{flex:0 0 220px;height:240px;background:#456}
+#content{position:absolute;top:500px;left:400px}
+</style></head><body>
+<div id="bar"><div></div><div></div><div id="clk">12:34</div></div>
+<div id="row"></div>
+<div id="foot" style="position:fixed;left:0;bottom:0;width:1280px;height:44px;background:#0e1116;display:flex;align-items:center;gap:20px;padding-left:10px;box-sizing:border-box"><div id="fsel" style="cursor:pointer;padding:6px 10px;background:#333">A Select</div><div id="fback" style="cursor:pointer;padding:6px 10px;background:#333">B Back</div><span style="flex:1"></span><div id="fmenu" style="cursor:pointer;padding:6px 10px;background:#333">Menu</div></div><div id="host"></div><div id="content"></div>
+<script>for(let i=0;i<14;i++){const d=document.createElement('div');d.className='tile';d.textContent='game '+i;document.getElementById('row').appendChild(d)}
+document.getElementById('clk').style.cssText='width:60px;height:32px;background:#333;border-radius:6px';
+</script>
+<script src="out.js"></script></body></html>

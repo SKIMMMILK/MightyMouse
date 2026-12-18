@@ -1,21 +1,154 @@
 # Architecture and decision log
 
-Audience: a future maintainer (human or AI) who needs to understand *why* things are the way they are.
-Steam's UI is private and changes between versions, so most decisions below are defensive.
+Audience: a future maintainer (human or AI) who needs to understand *how* Mighty Mouse is put together and
+*why* things are the way they are. Steam's UI is private and changes between versions, so most decisions
+below are defensive. Start with "Start here", then the map you need.
 
-## Layout
+Contents: Start here · Code map · Settings · Feature map (with how to remove each feature) · Steam and Decky
+internals used · After a SteamOS or Decky update · Frontend decisions · Backend decisions · Performance ·
+Testing · Audit notes and items for discussion · Known limits
 
-- `main.py` - backend (Python, runs as root inside Decky). Settings storage, mouse-button chords,
-  virtual keyboard, Steam web-browser text-field watcher.
-- `src/index.tsx` - frontend (TypeScript/React inside Steam's UI). Overlay (arrows, dock, clock button),
-  settings panel, on-screen-keyboard logic, middle-drag.
+## Start here
+
+- `src/index.tsx` - frontend (TypeScript/React running inside Steam's UI). One file, split into sections marked
+  `// ---------- name ----------` (see the code map). Overlay (row arrows, docks, clock button, Accessibility-page
+  button), settings panel, on-screen-keyboard logic, middle-drag.
+- `main.py` - backend (Python, runs as root inside Decky). Settings storage, mouse-button chords, virtual keyboard,
+  Steam web-browser text-field watcher, audio output switching, Game Mode check. Sections marked `# ---- name ----`.
 - `plugin.json` - Decky metadata; `"flags": ["root"]` is needed to read `/dev/input`.
+- `dev/` - tests, benchmark and type check. Not part of the plugin, never copied to the device. See `dev/README.md`.
+- `PUBLISHING.md` - release checklist. `README.md` - user-facing description.
+
+Ground rules the code follows (keep them when changing things):
+1. **Never break Steam.** Every call into Steam's private objects is wrapped (`try`, optional chaining) and has a
+   fallback or does nothing; React effects run through `useSafeEffect`, render errors are caught by `Boundary`.
+2. **Find things by behaviour or shape, not by Steam's class names** (they are hashed and change). Where a
+   name fragment is used anyway, there is always a second way (see the internals table).
+3. **Log what can't be seen from outside.** Unusual situations write one short line to the plugin log (via
+   `logDebug`), named so they can be searched (`dock ...`, `osk ...`, `overlay kb ...`, `no-arrows ...`).
+4. **A switched-off feature costs nothing.** Its timers and listeners are not started.
+5. **Settings defaults live in two places that must match:** `DEFAULTS` in `src/index.tsx` and in `main.py`.
+
+## Code map
+
+`src/index.tsx`, in file order:
+
+| Section | What is in it |
+|---|---|
+| robustness | `useSafeEffect`, `Boundary` |
+| settings | `Settings` type, `DEFAULTS`, `update`, `useSettings`, the `current` store |
+| Steam UI shortcuts / icons | `SHORTCUTS` (every dock button action), `scanSteamIcons` (borrows Steam's own menu icons), fallback icons |
+| Steam's screen reader, magnifier and audio output | `toggleScreenReader`, `toggleMagnifier` (does nothing yet), `cycleAudio`, `audioToast` |
+| docks | `DOCK_KEYS`, `dockCfg`, `newDock`, `copyDock`, `DOCK_TEMPLATES`, `popupMenu`, `addDock`, placement constants |
+| key names | Linux key names for custom keys, `PRESETS` |
+| dropdown layout | `BelowDropdown` |
+| Steam helpers | `openQam`, `qamOpen`, `openSideMenu`, `toggleQam`, `BUILD` |
+| keeping the page where it was... | the scroll guard (stops Steam jumping the page when the Quick Access Menu opens/closes) |
+| Steam on-screen keyboard | `openOsk` ladder, `kbFlag`, `findVkm`, `useAutoOsk`, `openPluginPanel` |
+| scroller detection | `isScroller`, `looksLikePage`, `isShown`, `pickScroller`, `visibleBand`, `artBand` |
+| hover arrows | `arrowPlacement`, `FadeArrow`, `HoverArrows` (hovered row + "Arrows on All Rows") |
+| top layer and other windows | `promoteToTopLayer`, `otherSteamWindows` |
+| the dock | `CSS`, `layout`, glyphs, `Dock` (one per dock) |
+| Steam's bottom bar comes first | `steamBarRect`, `steamBarButtonAt`, `isClickable` |
+| clock button | `findClock`, `ClockButton` |
+| Steam Accessibility page shortcut | `AccessibilityShortcut`, `PluginTitle` |
+| middle-mouse drag / wheel release | `rowAt`, `useWheelRelease`, `useMiddleDrag` |
+| hiding things while Steam's on-screen keyboard is up | `keyboardInDom`, `useOverlayHidden`, `Overlay` |
+| settings panel | key listening, chord rows, custom-button rows, breathing/peek, `TickSlider`, collapsible groups and closers, `withoutLastLine` (dividers), `Collapsible` |
+| one dock's settings | `DockSettings`, then `Content` (the whole panel) |
+| plugin entry | `definePlugin`: loads settings, mounts the overlay, listens for backend events, cleans up |
+
+`main.py`: constants and key map · `_WS` (minimal WebSocket client) · `Plugin`: start-up (`_main`), one-time
+upgrades, unload/uninstall, Game Mode, audio output, settings (`get_settings`, `set_settings`, `_clean_docks`,
+`_clean_buttons`), virtual keyboard (`press_keys`), log helpers, settings file, web-browser text fields, device
+handling, chord detection.
+
+## Settings
+
+- The frontend keeps the settings in `current`; `update(patch)` changes them, tells every component
+  (`listeners`) and sends the patch to the backend (`set_settings`), which validates and saves it.
+- **Main Dock** options are top-level settings (the keys in `DOCK_KEYS`). **Docks 2-4** live in `extraDocks`,
+  each with the same keys plus an `id`. Always read a dock through `dockCfg(settings, index)`, which fills any
+  missing key from the defaults; write through `updateDock(index, patch)`.
+- **Adding a setting:** add it to `Settings` and `DEFAULTS` in `src/index.tsx` AND to `DEFAULTS` in `main.py`
+  (same default). If it belongs to each dock, also add it to `DOCK_KEYS` in both files. Saved files that lack
+  it get the default automatically (`dockCfg` on the frontend, `_clean_docks` on load in the backend).
+- **Removing a setting:** delete it from those same places. Old saved values are dropped on their own: the
+  backend keeps only keys that are in its `DEFAULTS` and rewrites the file without the rest.
+- **One-time upgrades** (`_upgrade_old_settings*` in `main.py`, plus the "saved before the Dock Backdrop option"
+  lines in `_clean_docks`) convert values saved by test builds; see the comment there for when they can be deleted. `_scroll_buttons_to_custom` is NOT test-only: it also creates
+  the Main Dock's default ‹ › buttons on a fresh install.
+
+## Feature map
+
+Every feature has its own switch, so the quickest way to retire one (for example because Valve adds the same
+thing to Steam) is to change its default to off in both `DEFAULTS` and remove its row from the settings panel.
+The "Remove cleanly" column says what to delete for a full removal. After removing code, run the type check
+(it reports anything left unused) and the tests (`dev/README.md`).
+
+| Feature | Settings | Frontend | Backend | Remove cleanly |
+|---|---|---|---|---|
+| **Row arrows** (hovered row) | `arrows`, `arrowShade`, `arrowIntensity`, `arrowFlush`, `arrowFixed`, `gameArrowOffset`, `gameArrowHeight` | `HoverArrows`, `FadeArrow`, `arrowPlacement`, `steadyBand`, `artBand`, `rememberedArt`, `visibleBand`; "Mouse Navigation" group in `Content` | - | Remove `<HoverArrows>` from `Overlay`, the component and the arrow helpers, the settings and their panel rows. Keep `isScroller`/`isShown`/`rowAt`: middle-drag and the dock's scroll buttons use them. |
+| **Arrows on All Rows** | `arrowsAll` | inside `HoverArrows`: `scanRows`, `updateExtras`, `extras` state; hides on controller/keyboard input (`vgp_onbuttondown`) | - | Delete the `extras` parts of `HoverArrows` and the setting. |
+| **Middle-mouse drag** | `middleDrag` | `useMiddleDrag`, `haltMomentum`, `markRowActive`/`rowActivity` | - | Remove the hook call in `Overlay`, the hook and the setting. `useWheelRelease` is separate (always on, a fix for Steam). |
+| **Clock button** | `clockButton` | `ClockButton`, `findClock`, `clockItem` | - | Remove `<ClockButton>` from `Overlay`, the component and the setting. |
+| **Docks** (up to four) | `DOCK_KEYS` (Main Dock), `extraDocks`, `docksAll`, `customButtons` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates, `DockSettings`, breathing/peek | `press_keys` (uinput), `_clean_docks`, `_clean_buttons` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Docks" group in `Content`, the dock keys (both files). |
+| - dock button: screen reader | (a `SHORTCUTS` entry) | `toggleScreenReader` (`SteamClient.Settings.SetSetting`, field 26001) | `is_game_mode` | Delete the `SHORTCUTS` entry, the function and `is_game_mode`. (See "Retiring a dock button action" below.) |
+| - dock button: magnifier | (a `SHORTCUTS` entry) | `toggleMagnifier` (does nothing: no way found yet) | - | Delete the entry and the function. |
+| - dock button: audio output | (a `SHORTCUTS` entry) | `cycleAudio`, `audioToast` | `cycle_audio_output`, `_as_user` (pactl) | Delete the entry, the functions and the two backend methods. |
+| - dock buttons: Steam shortcuts | (`SHORTCUTS` entries) | `go(...)` paths, `qamTab`, `QAM_TABS`, `scanSteamIcons` | - | Delete entries; their fallback icons in `FALLBACK_ICONS`. |
+| - dock: give way to Steam's bottom bar | - | `steamBarRect`, `steamBarButtonAt`, the check in `Dock` | - | Delete the effect in `Dock` and the section. |
+| - dock: clear Steam's left menu | - | `followMenu` in `Dock`, `openSideMenu`, `STEAM_MENU_CLEARANCE` | - | Delete those. |
+| **Click-to-keyboard** | `autoOsk`, `autoOskWeb` (web pages), `dockOsk` (dock button) | `useAutoOsk`, `openOsk`, `toggleOsk`, `kbFlag`, `findVkm` | `_web_loop`, `_attach`, `_list_targets`, `WEB_JS`, `_WS` (web pages only) | Remove the hook call in `Overlay`, those functions and settings; the backend web watcher if the web part goes too. |
+| **Hiding under the keyboard** | - (always on) | `useOverlayHidden`, `keyboardInDom` | - | Needed by arrows and docks; remove only with them. |
+| **Mouse chords** | `chordEnabled`, `chordLmrAction`, `chordLmrKeys`, `chordSideAction`, `chordSideKeys`, `holdMs` | `ChordRow`, chord group in `Content`, `steam_menu_chord`/`qam_chord` listeners in the plugin entry | `_scan_loop`, `_is_mouse`, `_on_readable`, `_check_chord`, `_chord_wait`, `CHORDS` | Remove all of those. Root (the `plugin.json` flag) is needed for chords (`/dev/input`), key presses (`/dev/uinput`) and the audio button (runs `pactl` as the desktop user); the flag can go only if all three do. |
+| **Accessibility-page button** | `accessEntry` | `AccessibilityShortcut`, `openPluginPanel` | - | Remove `<AccessibilityShortcut>` from `Overlay`, the component and the setting (`openPluginPanel` is also used by a dock shortcut). |
+| **Scroll guard** (Quick Access opening/closing doesn't jump the page) | - (always on) | the "keeping the page where it was" section, `armScrollGuard` | - | Remove the `armScrollGuard` calls and the section. |
+
+**Retiring a dock button action** (an entry in `SHORTCUTS`): buttons users already added keep their place but show
+"?" and do nothing (`customLabel`, `runShortcut`). To tidy them away, also drop buttons with that action in the
+backend's `_clean_buttons` (it runs on every save) or in a one-time upgrade on load.
+
+## Steam and Decky internals used
+
+These are the places a SteamOS, Steam client or Decky update can break. Each degrades to "does nothing" rather
+than crashing. The log line to look for is given where there is one.
+
+| Internal | Used for | If it changes |
+|---|---|---|
+| `Router.WindowStore.GamepadUIMainWindowInstance` (`.MenuStore.m_eOpenSideMenu`, `.BrowserWindow`, `.VirtualKeyboardManager`, `.m_history`) | is the left/QAM menu open; Steam's main window; the keyboard; the current page (Accessibility-page button, with a page-text fallback) | dock stops sliding clear of the left menu; QAM open/close detection falls back to a DOM check (`qamOpen`) |
+| `Navigation.OpenQuickAccessMenu(tab)`, `.OpenSideMenu(2)`, `.OpenMainMenu()`, `.CloseSideMenus()`, `.Navigate(path)` | clock button, chords, dock shortcuts; paths `/library/home`, `/library`, `/library/downloads`, `/media/grid`, `/settings`; QAM tab numbers in `QAM_TABS` (Decky = 999) | a shortcut opens the wrong place or nothing; check `QAM_TABS` and the paths |
+| `VirtualKeyboardManager` (`IsShowingVirtualKeyboard`, show/hide methods) | opening the on-screen keyboard; knowing it is up | `osk ...` and `overlay kb ...` lines; `kbFlag` already unwraps an observable object |
+| Keyboard element names containing `Layout_` / `Row_` / `irtualKeyboard` | where the keyboard is on screen | dock may not hide over the keyboard; a shape probe is the fallback |
+| `SteamClient.Settings.SetSetting` with base64 protobuf, field 26001; `settingsStore.m_ClientSettings.accessibility_screen_reader_enabled` | screen reader button | `screen reader ...` lines; find the new field number in Steam's settings protobuf |
+| React internals on Steam's elements (`__reactFiber$...`, `__reactProps$...`) | borrowing Steam's menu icons; clicking text fields; telling clickable things in the bottom bar | icons fall back to built-in ones; bar detection falls back to the pointer cursor / `role=button` |
+| Class name fragment `uickAccessMenu` | QAM open check (second way) | the `MenuStore` check is the first way |
+| `vgp_onbuttondown` events on the document | "Arrows on All Rows" hides on controller input | arrows stay visible during controller use; `keydown` still hides them |
+| Browser top layer (`popover` / `showPopover`) | overlay above everything, also Steam's menus | `dock blocked by ...` lines |
+| `DeckyPluginLoader.deckyState.setActivePlugin(name)` | opening this plugin's page | `open plugin page ...` lines; Quick Access still opens on Decky's tab |
+| `@decky/api`: `definePlugin`, `routerHook.addGlobalComponent`, `callable`, `addEventListener`, `toaster` | plugin entry, backend calls, notifications | build errors after updating `@decky/api`; check its changelog |
+| `@decky/ui`: `ToggleField`, `SliderField` (`notchCount`, `notchTicksVisible`, `resetValue`...), `DropdownItem`, `ButtonItem`, `PanelSection(Row)`, `TextField`, `Focusable`, `DialogButton`, `showContextMenu`, `Menu`, `MenuItem`, `staticClasses` | the settings panel | layout props go through untyped calls so a missing prop cannot break the build; `popupMenu` falls back to an inline list if `showContextMenu` is missing |
+| Steam's local CEF debugging port `127.0.0.1:8080` (backend) | text fields in Steam's web browser | web keyboard stops; check the port in `CEF_PORT` |
+| `/proc/*/cmdline` containing `-steamos3` / `-steamdeck` (backend) | is this Game Mode | screen reader button does nothing outside Game Mode |
+| `pactl` run as the desktop user (backend) | audio output button | the button's notification shows the error |
+| `/dev/input/event*`, `/dev/uinput` (backend, root) | chords, key presses | standard Linux; unlikely to change |
+
+## After a SteamOS or Decky update
+
+1. Install the current build, restart Decky, open the plugin panel: does it show? (No panel = a frontend crash:
+   check Decky's log for the error and the `@decky/ui` / `@decky/api` changelogs.)
+2. Try each feature once: row arrows, middle-drag, clock button, each dock button kind, clicking a text field,
+   both chords, the Accessibility-page button.
+3. Save the plugin log ("Save Diagnostic Log to Downloads" in the panel's Help group) and search it for the log lines in the table above.
+4. For anything broken, find its row in the internals table: that is where to look in the code.
+5. Run the tests and type check in `dev/` after any fix.
 
 ## Frontend decisions
 
-**Overlay in Steam's main window `<body>` (createPortal), z-index near the 32-bit maximum.**
+**Overlay in Steam's main window `<body>` (createPortal), z-index near the 32-bit maximum, then the top layer.**
 Decky's `addGlobalComponent` renders in a different place that the top bar can cover; portaling into the
-main window's body puts the buttons above everything whatever CSS Loader theme is active.
+main window's body puts the buttons above everything whatever CSS Loader theme is active. The overlay root is
+marked `data-ma-root` so every probe can look through it.
 
 **Rows are found by behaviour, not class names (`isScroller`, `looksLikePage`).**
 Steam's classes are hashed and themes change layouts. A row = wide, not page-height, genuinely overflowing
@@ -25,7 +158,12 @@ rejected. Thresholds are relative to the window so large UI scaling still works.
 
 **Arrow position comes from the whole row container, with a dead-band (`DEADBAND`).**
 Using the hovered tile made the arrows bob as tiles lift on hover. The container is stable; small changes are
-ignored; during a scroll animation the previous position is kept.
+ignored; during a scroll animation the previous position is kept. The arrows line up with the box art
+(`artBand`), not the caption room under it.
+
+**Arrows on All Rows (`scanRows`, `updateExtras`).** Rows on screen are looked for at most once a second, and
+each is placed by the same rules as the hovered row (`arrowPlacement`, `steadyBand`), so an arrow does not move
+when its row becomes the hovered one. Controller or keyboard navigation hides them until the mouse moves.
 
 **Remembering the active row (`rowActivity`).** While a row animates (drag, coasting, arrow smooth-scroll) Steam
 stops hit-testing it, so `elementsFromPoint` no longer finds it. We remember the row we are moving for a short
@@ -35,8 +173,8 @@ time (`markRowActive`) and accept the pointer slightly outside it (`SLACK`, for 
 opening), and the hit area stretches to the screen edge (`SNAP`) so a click with the mouse pushed fully over works.
 
 **Middle-drag (`useMiddleDrag`).** A plain middle click must reach Steam (it highlights a tile), so dragging starts
-only after ~5 px of movement; only then is the release swallowed. Both pointer and mouse events are handled because
-pointer events cancel mouse events in Chromium. Pressing on a coasting row halts it (`haltMomentum`).
+only after a few px of movement (`DRAG_START_PX`); only then is the release swallowed. Both pointer and mouse events
+are handled because pointer events cancel mouse events in Chromium. Pressing on a coasting row halts it.
 
 **On-screen keyboard (`openOsk`).** `steam://open/keyboard` and a virtual Xbox controller sending Steam+X were
 tried on a real Legion Go and did not work (the latter only opened the Steam menu). What works: asking Steam's own
@@ -46,15 +184,16 @@ tried on a real Legion Go and did not work (the latter only opened the Steam men
 **Keyboard detection (`kbFlag`, `keyboardInDom`, `useOverlayHidden`).** A real log showed that on current
 Steam `IsShowingVirtualKeyboard` is an observable *object*, not true/false (`kbFlag` unwraps it), and that the
 keyboard's elements are named `Layout_qwerty` / `Row_1..5` rather than anything with "keyboard". While the keyboard
-is up the row arrows hide, the dock hides only if it overlaps the keyboard, and the clock stays. Transitions are
-logged (`overlay kb ...`). A "we just opened it" hint was removed: it kept the dock hidden after the keyboard closed.
+is up the row arrows hide, a dock hides only if it overlaps the keyboard, and the clock stays. Transitions are
+logged (`overlay kb ...`). When Steam's flag can be read and says "no keyboard", the page scan is skipped entirely.
 *Hiding on the game-loading screen was tried and removed*: detecting the black throbber screen was costly and fragile.
 
-**Dock under Steam's left menu (`Dock`).** A real log showed the left-hand Steam menu takes mouse input over
-its area without any event reaching the main window, so the top-layer, inert and own-hit-testing defences cannot
+**Dock under Steam's left menu (`Dock`, `followMenu`).** A real log showed the left-hand Steam menu takes mouse input
+over its area without any event reaching the main window, so the top-layer, inert and own-hit-testing defences cannot
 help there. The working fallback: while Steam's menu store says the left menu is open (`openSideMenu`), a
-left-corner dock slides right as if "Distance to Side Edge" were 220 (`STEAM_MENU_CLEARANCE`, measured on a
-Legion Go to clear the menu at any resolution); if the setting is already 220 or more it does not move.
+left-corner dock slides right as if "Distance to Side Edge" were 240 (`STEAM_MENU_CLEARANCE`; measured on a Legion
+Go, 220 clears the menu and 240 leaves the whole first button clickable); if the setting is already that far it does
+not move.
 
 **Dock hit-testing (`Dock`, "blocked" logic).** Steam's left-hand menu panel can be in front of the dock for *input*
 while the dock is drawn above it: buttons showed no hover and ignored clicks. The dock therefore tests the pointer
@@ -69,15 +208,33 @@ icons and of notifications, which pop up top right), 40 lower if a dock already 
 575 (clear of the option/button prompts along the bottom). The "Distance from Side Edge" Default marker shows the
 value for the chosen corner; switching corners never changes the user's own distance.
 
-**Steam's bottom bar comes first (`steamBarButtonAt`).** A dock button over one of the bottom bar's own buttons
-(confirm, back, Steam menu) fades and lets the mouse through, so those always work. The bar is found by shape (full
-width, short, at the bottom) and its buttons as the clickable things in it, not by class names. Always-visible docks
-only take the mouse on their buttons (`data-passthru`), never in the gaps between them.
+**Steam's bottom bar comes first (`steamBarRect`, `steamBarButtonAt`).** A dock button over one of the bottom bar's
+own buttons (confirm, back, Steam menu) fades and lets the mouse through, so those always work. The bar is found by
+shape (at least 60% of the width, at most 15% of the height, touching the bottom) and its buttons as the clickable
+things in it, not by class names. Checked twice a second, because the bar changes from page to page. To keep that
+cheap, the bar is looked for once per check (just above the bottom-centre of the screen, which anything that wide
+must cover; the middles of the dock's low buttons are tried too in case that spot lets the mouse through), and only
+dock points inside the bar are examined. Always-visible docks only take the mouse on their buttons
+(`data-passthru`), never in the gaps between them.
+
+**Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
+always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
+switched on. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
+1 px). `dockUniform` makes every button in a column as wide as the widest. `dockGap` adds px to the normal gap (`GAP`).
+
+**Settings panel: groups, closers, breathing, peeking.** Every group starts closed and remembers being open for the
+session (`openGroups`). Closer buttons ("Collapse This Section", "Collapse All Sections"...) appear only while there is
+something open to close (`useAnyOpen`, which follows the groups actually on screen). Hovering a dock's bar or its
+"Remove This Dock" makes that dock "breathe" after 0.5 s (`breatheDockSoon`) so you can see which one it is; working
+on a roll-out dock's settings rolls it out (`peekDockSoon`, lingers 1 s).
 
 **Dividers by position (`withoutLastLine`, `Collapsible` `endLine` / `nested`).** Rows inside a group are separated
 by Steam's own lines; the last row of any group drops its own line, and the group closes itself with one line (or
 none when nested in another group). Decided from the order of the content, never per entry, so reordering settings
-cannot create double lines or gaps.
+cannot create double lines or gaps. Which components draw a line is listed in `LINE_OWNERS`.
+
+**Sliders (`TickSlider`).** Steam's slider with a "Default" tick mark; the tick lands on the default value, which is
+also the slider's reset value (`resetValue`). Notch spacing uses the greatest common divisor so the tick sits exactly on a notch.
 
 **Dropdowns (`BelowDropdown`).** Steam's default dropdown row cuts long option names off in the narrow panel; every
 dropdown uses the below-label, full-width layout. Layout props go through an untyped call so a Steam/Decky version
@@ -98,29 +255,89 @@ the CEF debugging port (hand-written minimal WebSocket client, no dependencies),
 trusted clicks on text fields and emits `web_text_click`. Content is never sent. Verified against real Chromium;
 confirm on real Steam when changing it.
 
+**Settings are validated on the way in** (`set_settings`, `_clean_docks`, `_clean_buttons`): unknown keys are
+dropped, dock names are cut to 17 characters, at most 4 docks and 20 buttons per dock.
+
+**Audio output (`cycle_audio_output`)** uses `pactl` (works with PipeWire and PulseAudio) run as the desktop user,
+whose session owns the audio devices.
+
 **Uninstall.** `_uninstall` removes the settings, runtime and log folders. The plugin never edits Steam/system config.
 
-## Performance notes
+## Performance
 
-Measured in headless Chromium (one core, software rendering) on a test page of about 10,000 elements, as a
-share of ONE core. "Mouse" = the pointer moving non-stop across game rows at about 250 events per second.
+Measured with `dev/test-rig/bench.js`: headless Chromium (software rendering) on a test page of about 10,000
+elements, as a share of ONE CPU core (the Legion Go has 8 cores / 16 threads). "Mouse" = the pointer moving non-stop
+across game rows at about 250 events per second; the page alone costs ~8 % for the same movement (the "all" column
+includes it). Figures from the December 2026 audit build:
 
-| Scenario | Idle | Mouse moving |
+| Case | Idle | Mouse moving (script / all) |
 |---|---|---|
-| Everything on (defaults) | ~0.6 % | ~9 % script (the page itself costs ~10 % for the same movement) |
-| Row arrows | ~0.05 % | ~8 % (almost all of the moving cost) |
-| Clock button | ~0.4 % | ~0.7 % |
-| Dock | ~0.25 % | ~0.8 % |
-| Everything else | < 0.1 % each | < 0.4 % each |
+| Plugin installed, every feature off | 0.08 % | 0.3 % / 8.1 % |
+| Row arrows only | 0.10 % | 7.1 % / 15.1 % |
+| Arrows on All Rows | 5.8 % | 10.3 % / 17.0 % |
+| Middle-drag only | 0.07 % | 0.3 % / 8.2 % |
+| Clock button only | 0.29 % | 0.5 % / 9.2 % |
+| Dock only (Main Dock) | 1.45 % | 2.0 % / 10.3 % |
+| Four docks (roll-out, backdrop) | 1.85 % | 2.3 % / 9.5 % |
+| Click-to-keyboard / Accessibility button / chords | < 0.1 % each | ~0.3 % / ~8.5 % |
+| Everything on (defaults) | 1.58 % | 8.5 % / 15.8 % |
 
-Design rules that keep it there: timers are slow (clock 1 s, dock checks 1-2 s, Steam-menu follow 0.1 s
-but only reads one number); the keyboard page-scan is skipped while Steam's flag says "no keyboard"; the
-row-under-the-pointer search runs at most 10 times a second while the pointer stays in the same row; nothing
-runs for a switched-off feature. The backend's mouse reader costs ~0.05 microseconds per mouse event.
-History: the row arrows once cost ~34 % on this test (full search on every mouse move) and idle was ~1.9 %
-(keyboard scan always on, dock timers running with the dock off); both fixed.
+The test page has no Steam bottom bar, which is the costliest case for the dock's bar check (on real Steam, with the
+bar showing, the first look finds it).
+
+Design rules that keep it there: timers are slow (clock 1 s, dock probe 1 s, bottom-bar check 0.5 s, Steam-menu
+follow 0.1 s but only reads one number); the keyboard page-scan is skipped while Steam's flag says "no keyboard";
+the row-under-the-pointer search runs at most 10 times a second while the pointer stays in the same row; nothing
+runs for a switched-off feature. Looking up "what is under this point" (`elementsFromPoint`) costs about 1 ms on the
+test page, so the number of those per second is the thing to watch. The backend's mouse reader costs ~0.05
+microseconds per mouse event.
+
+History: the row arrows once cost ~34 % on this test (full search on every mouse move) and idle was ~1.9 % (keyboard
+scan always on, dock timers running with the dock off); both fixed. In the December 2026 audit the dock idled at
+~4.5 % because the bottom-bar check looked under 5 points of every low button twice a second even with no bar on
+screen (40 lookups a second); it now looks for the bar first (4-18 a second), and everything-on idle went from
+~4.6 % to ~1.6 %. (The audit also found that the test page lacked Steam's keyboard flag, which had made "every
+feature off" look like ~1.2 %; the benchmark now provides it, as real Steam does.)
+
+## Testing
+
+`dev/README.md` explains how to run the tests, the benchmark and the type check, and what each test covers. The
+tests run the real `src/index.tsx` in a browser page with small stand-ins for Decky's packages, so they check the
+plugin's own logic, not Steam's. Behaviour on real Steam is checked by hand on the device, build by build.
+
+## Audit notes (December 2026) and items for discussion
+
+What the audit found and did (on the `audit` branch):
+- Unused code: the type checker found one unused variable in 5,500 lines (removed). Every backend method is used,
+  and every frontend call has a backend method. Frontend and backend defaults match exactly.
+- Duplicate: two copies of "open this plugin's page in Quick Access" were merged into `openPluginPanel` (it also
+  now uses the name from `plugin.json` instead of a typed-in name).
+- Backend start-up: the one-time upgrades for old test-build settings were gathered into clearly labelled methods
+  (verified to produce identical settings for ten kinds of saved files).
+- Performance: the dock's bottom-bar check (see Performance).
+- The tests, benchmark and type check moved into the repository (`dev/`), with relative paths.
+
+Larger changes not made, for discussion (each is safe to leave as it is):
+1. **Retire `dockArrows`.** The old built-in scroll buttons have no switch in the panel any more; the code that
+   draws them is unreachable. Retiring it means putting the two scroll buttons straight into the default
+   `customButtons` and deleting `dockArrows` and `_scroll_buttons_to_custom`. Touches first-launch defaults (test
+   with DEF-NEW).
+2. **One timer set for all docks.** Each dock runs its own 0.1 s menu-follow, 1 s probe and 0.5 s bar check; four
+   docks run four of each. One shared loop would serve all docks.
+3. **Arrows on All Rows cost (~5.8 % idle on the test page).** Each row's visible part is re-checked about three
+   times a second. Rows that have not moved could be re-checked less often, at the price of arrows reacting a bit
+   later when a menu slides over a row.
+4. **One small "store" helper.** Settings, breathing, peeking, open groups, collapse requests and icons each have
+   their own hand-written "value + list of listeners" (six copies of the same pattern).
+5. **Magnifier button.** It does nothing (Steam switches the magnifier outside anything a plugin can reach). It is
+   offered in the button list and in the Accessibility template; hiding it until a way is found would avoid a
+   button that silently does nothing.
+6. **Split the two big components.** `Dock` (~500 lines) and `HoverArrows` (~600 lines) are each one function with
+   many effects; splitting them into named hooks would make each part easier to find and change.
+7. **Before release:** delete the test-build upgrades once the developer's device has run this build (see Settings).
 
 ## Known limits / not verified on real Steam
 
 Accessibility-page shortcut detection, the exact cause of the dock being unclickable over Steam's left menu
-(handled generically), web-browser keyboard on real Steam. Check the log lines named above first.
+(handled generically), web-browser keyboard on real Steam, the magnifier (no working method). Check the log lines
+named above first.

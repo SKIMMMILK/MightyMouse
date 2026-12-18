@@ -1,9 +1,15 @@
 """
 Mighty Mouse - backend.
 
-Watches mouse button events (read-only, nothing is grabbed or logged) and runs the action
-chosen for a chord (open the Steam menu, press Esc, press custom keys) when that chord is
-held long enough. Uses raw /dev/input reads, so no extra Python packages are needed.
+Jobs (each is a section below, marked "# ---- name ----"; see ARCHITECTURE.md for the feature map):
+  - settings      : stores the frontend's settings (DEFAULTS here must match DEFAULTS in src/index.tsx)
+  - mouse chords  : watches mouse button events (read-only, nothing is grabbed or logged) and runs the
+                    action chosen for a chord (open the Steam menu, press Esc, press custom keys)
+  - virtual keys  : presses keys for custom dock buttons and the chords' custom keys (uinput)
+  - web keyboard  : watches Steam's built-in web browser for clicks on text fields
+  - audio output  : switches to the next audio output (pactl, as the desktop user)
+  - Game Mode     : tells the frontend whether Steam runs in Game Mode (screen reader button)
+Uses raw /dev/input reads, so no extra Python packages are needed.
 Needs the "root" flag in plugin.json to read /dev/input.
 
 Everything it creates lives in Decky's own settings / runtime / log folders for this plugin
@@ -77,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18u"
+BUILD = "2026-12-18v"
 
 DEFAULTS = {
     "arrows": True,
@@ -242,13 +248,41 @@ class Plugin:
         self.loop = asyncio.get_event_loop()
         self.settings = dict(DEFAULTS)
         saved = self._load()
+        self._upgrade_old_settings(saved)
+        self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
+        self._upgrade_old_settings_after_merge(saved)
+        self._scroll_buttons_to_custom()
+        # docks saved before a newer dock option existed get that option's default
+        self.settings["extraDocks"] = self._clean_docks(self.settings.get("extraDocks", []))
+        self._save()  # keeps the one-time changes
+        self.fds = {}        # path -> fd
+        self.held = set()    # (path, code)
+        self.fired = {}      # chord name -> already fired during this hold
+        self.chord_tasks = {}
+        # The virtual keyboard is created lazily by press_keys() the first time a key press is
+        # needed, so a user who never uses custom keys never gets an extra input device.
+        self.ufd = None
+        self.not_mice = {}   # path -> time it was last found not to be a mouse
+        self.scan_task = self.loop.create_task(self._scan_loop())
+        self.web_task = self.loop.create_task(self._web_loop())
+        decky.logger.info(f"Mighty Mouse started (backend build {BUILD})")
+
+    # ---- one-time upgrades of settings saved by TEST builds (before the first public release) ----
+    # Only installs that ran a development build can have these old values. They are kept so the
+    # developer's own test device upgrades cleanly; each step is a no-op once done. Once no such
+    # installs remain, these two methods (and their calls in _main, plus "rollDelayMigrated" in
+    # DEFAULTS) can be deleted. NOT _scroll_buttons_to_custom below: fresh installs need that one.
+    def _upgrade_old_settings(self, saved):
+        """Before merging: rewrites old keys in the saved file in place."""
         if "chord" in saved and "chordLmrAction" not in saved:
             # older versions had one chord to choose; map it onto the two chords
             if saved.get("chord") == "side":
                 saved["chordSideAction"], saved["chordLmrAction"] = "menu", "empty"
             if saved.get("chord") == "off":
                 saved["chordEnabled"] = False
-        self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
+
+    def _upgrade_old_settings_after_merge(self, saved):
+        """After merging: fills in values the old builds did not have."""
         # the Main Dock, saved before the Dock Backdrop option: a roll-out dock always had its capsule
         if "dockBackdrop" not in saved and saved.get("dockMode") == "hover":
             self.settings["dockBackdrop"] = True
@@ -261,11 +295,12 @@ class Plugin:
                 if isinstance(d, dict) and d.get("rollDelay") == 2500:
                     d["rollDelay"] = 1000
             self.settings["rollDelayMigrated"] = True
-        # docks saved before a newer dock option existed get that option's default
-        self.settings["extraDocks"] = self._clean_docks(self.settings.get("extraDocks", []))
-        self._save()  # keeps the one-time changes above
-        # The first dock's built-in scroll buttons became ordinary custom buttons ("Scroll Row Left/Right"):
-        # anyone who had them switched on (the default) gets them as the first two custom buttons, once.
+
+    def _scroll_buttons_to_custom(self):
+        """The Main Dock's old built-in scroll buttons ("dockArrows") become its first two custom buttons
+        ("Scroll Row Left/Right"), once. This also runs on a FRESH install (dockArrows defaults to True),
+        and is how a new Main Dock gets its default ‹ › buttons, so it must stay until the defaults
+        themselves list those two buttons (see ARCHITECTURE.md, "Items for discussion")."""
         if not self.settings.get("arrowsMigrated"):
             if self.settings.get("dockArrows", True):
                 scroll = [{"id": "scrl-l", "label": "", "keys": [], "action": "scroll-left"},
@@ -273,18 +308,6 @@ class Plugin:
                 self.settings["customButtons"] = (scroll + list(self.settings.get("customButtons") or []))[:20]
             self.settings["dockArrows"] = False
             self.settings["arrowsMigrated"] = True
-            self._save()
-        self.fds = {}        # path -> fd
-        self.held = set()    # (path, code)
-        self.fired = {}      # chord name -> already fired during this hold
-        self.chord_tasks = {}
-        # The virtual keyboard is created lazily by press_keys() the first time a key press is
-        # needed, so a user who never uses custom keys never gets an extra input device.
-        self.ufd = None
-        self.not_mice = {}   # path -> time it was last found not to be a mouse
-        self.scan_task = self.loop.create_task(self._scan_loop())
-        self.web_task = self.loop.create_task(self._web_loop())
-        decky.logger.info(f"Mighty Mouse started (backend build {BUILD})")
 
     async def _unload(self):
         """Plugin stop/reload: cancel background tasks, close the mouse devices, destroy the virtual keyboard."""

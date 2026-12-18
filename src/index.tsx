@@ -1,14 +1,20 @@
 // Mighty Mouse - frontend (runs inside Steam's UI through Decky Loader).
 //
 // PURPOSE: let the Steam / Big Picture interface be used with a mouse alone (accessibility).
-// OVERVIEW (see ARCHITECTURE.md for the reasoning behind each decision):
-//   - Overlay      : drawn into Steam's main window <body>; holds the row arrows, dock, clock button
-//                    and the Accessibility-page shortcut. Hides while Steam's keyboard is up.
-//   - Content      : the settings panel in the Quick Access menu.
-//   - Hooks        : useMiddleDrag (touch-style sliding), useAutoOsk (click a text field -> keyboard).
-//   - Steam helpers: openQam, openOsk... call Steam's private UI objects, best effort, never throw.
-// The backend (main.py) reads the mouse buttons for chords, presses keys, stores settings and
-// watches Steam's web browser for text-field clicks. Everything here must tolerate Steam changing.
+// OVERVIEW (ARCHITECTURE.md has the reasoning behind each decision, a map of every feature with how to
+// remove it, and the list of Steam / Decky internals used here):
+//   - Overlay      : drawn into Steam's main window <body>; holds the row arrows (hovered row, or every
+//                    row), up to four docks, the clock button and the Accessibility-page shortcut.
+//                    Hides what the on-screen keyboard would cover.
+//   - Content      : the settings panel in the Quick Access menu (DockSettings for each dock).
+//   - Hooks        : useMiddleDrag (touch-style sliding), useAutoOsk (click a text field -> keyboard),
+//                    useWheelRelease, useOverlayHidden.
+//   - Steam helpers: openQam, openOsk, toggleScreenReader... call Steam's private UI objects, best
+//                    effort, never throw.
+// The file is split into sections marked "// ---------- name ----------", in the order of the code map
+// in ARCHITECTURE.md. The backend (main.py) reads the mouse buttons for chords, presses keys, stores
+// settings, switches audio output and watches Steam's web browser for text-field clicks.
+// Everything here must tolerate Steam changing.
 
 import {
   addEventListener,
@@ -260,7 +266,7 @@ const SHORTCUTS: { id: string; label: string; option: string; group: string; run
   { id: "q-music", label: "Soundtracks", option: "Quick Access: Soundtracks", group: "Quick Access", run: qamTab(7) },
   { id: "q-help", label: "Help", option: "Quick Access: Help", group: "Quick Access", run: qamTab(6) },
   { id: "q-decky", label: "Decky", option: "Quick Access: Decky", group: "Quick Access", run: qamTab(999) },
-  { id: "q-mm", label: "Mighty Mouse", option: "Quick Access: Mighty Mouse Settings", group: "Quick Access", run: openOwnSettings },
+  { id: "q-mm", label: "Mighty Mouse", option: "Quick Access: Mighty Mouse Settings", group: "Quick Access", run: openPluginPanel },
   { id: "back", label: "Back", option: "Go Back", group: "Steam Menu", run: () => nav().NavigateBack?.() },
 ];
 // Scrolls the row the dock's ‹ › buttons scroll (the last used one, else the topmost visible one).
@@ -268,21 +274,6 @@ function scrollRow(doc: Document | undefined, dir: -1 | 1) {
   const d = doc ?? mainDocument();
   const el = d ? pickScroller(d) : null;
   if (el) scrollEl(el, dir);
-}
-// Opens the Quick Access Menu on Decky's tab, then this plugin's own page in it.
-function openOwnSettings() {
-  nav().OpenQuickAccessMenu?.(999);
-  window.setTimeout(() => {
-    try {
-      const dl = (window as unknown as { DeckyPluginLoader?: { deckyState?: { setActivePlugin?: (n: string) => void } } })
-        .DeckyPluginLoader;
-      const set = dl?.deckyState?.setActivePlugin;
-      if (typeof set === "function") set.call(dl!.deckyState, "Mighty Mouse");
-      else logDebug("shortcut q-mm: Decky's plugin page could not be opened directly").catch(() => {});
-    } catch (e) {
-      logDebug(`shortcut q-mm failed: ${String(e)}`).catch(() => {});
-    }
-  }, 250);
 }
 // A short Steam notification (used by the dock's screen reader, magnifier and audio buttons).
 function toast(title: string, body: string) {
@@ -789,7 +780,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18u";
+const BUILD = "2026-12-18v";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -1208,7 +1199,7 @@ function armScrollGuard(doc: Document | null, closing: boolean) {
   }
 }
 
-// ---------- Steam on-screen keyboard (experimental) ----------
+// ---------- Steam on-screen keyboard (opening it) ----------
 // Neither a steam:// link nor a virtual controller's Steam+X made the keyboard appear, so this asks
 // Steam's own UI for it, trying several routes in turn and stopping as soon as Steam reports the
 // keyboard is showing. What it finds and tries is written to the plugin log so it can be refined.
@@ -1507,6 +1498,8 @@ function useAutoOsk(doc: Document | null | undefined, enabled: boolean) {
 }
 
 // Opens the Quick Access Menu on the Decky tab and tries to select this plugin.
+// Opens the Quick Access Menu on Decky's tab, then this plugin's own page in it (used by the dock's
+// "Mighty Mouse settings" shortcut and the button on Steam's Accessibility page).
 function openPluginPanel() {
   try {
     (Navigation.OpenQuickAccessMenu as unknown as (tab: number) => void)(999); // QuickAccessTab.Decky
@@ -1515,13 +1508,15 @@ function openPluginPanel() {
         const loader = (window as unknown as {
           DeckyPluginLoader?: { deckyState?: { setActivePlugin?: (name: string) => void } };
         }).DeckyPluginLoader;
-        loader?.deckyState?.setActivePlugin?.(pluginName);
+        const set = loader?.deckyState?.setActivePlugin;
+        if (typeof set === "function") set.call(loader!.deckyState, pluginName); // Decky knows plugins by plugin.json's name
+        else logDebug("open plugin page: Decky's plugin page could not be opened directly").catch(() => {});
       } catch (e) {
-        console.warn("[MightyMouse] could not select plugin", e);
+        logDebug(`open plugin page failed: ${String(e)}`).catch(() => {});
       }
     }, 350);
   } catch (e) {
-    console.warn("[MightyMouse] could not open plugin panel", e);
+    logDebug(`open plugin page: Quick Access could not be opened on Decky's tab: ${String(e)}`).catch(() => {});
     openQam();
   }
 }
@@ -2240,7 +2235,6 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       if (!t) return;
       lastMeasureAt = Date.now();
       const W = win.innerWidth;
-      const H = win.innerHeight;
       const sr = t.getBoundingClientRect();
       const now = Date.now();
       const visible = (can: boolean, k: "l" | "r") => {
@@ -2876,20 +2870,38 @@ function isClickable(win: Window, el: HTMLElement): boolean {
     return false;
   }
 }
+// The topmost element under a point that is not part of this plugin's overlay.
+function steamElementAt(doc: Document, x: number, y: number): HTMLElement | null {
+  for (const el of doc.elementsFromPoint(x, y)) {
+    if (!(el as HTMLElement).closest?.("[data-ma-root]")) return el as HTMLElement;
+  }
+  return null;
+}
+// Bar shape: at least 60% of the screen wide, at most 15% tall, touching the bottom edge.
+const isBarShape = (r: DOMRect, W: number, H: number) => r.width >= W * 0.6 && r.height <= H * 0.15 && r.bottom >= H - 3;
+// The rectangle of Steam's bottom bar, or null when there is none. Anything that wide always covers
+// the screen's horizontal middle, so a look just above the bottom-centre normally finds it. In case
+// that spot lets the mouse through (then the look sees past the bar), the given extra points (the
+// middles of the dock's low buttons) are tried too.
+function steamBarRect(doc: Document, win: Window, extra: [number, number][]): DOMRect | null {
+  const W = win.innerWidth;
+  const H = win.innerHeight;
+  for (const [x, y] of [[W / 2, H - 4] as [number, number], ...extra]) {
+    for (let el = steamElementAt(doc, x, y), i = 0; el && el !== doc.body && i < 14; el = el.parentElement, i++) {
+      const r = el.getBoundingClientRect();
+      if (isBarShape(r, W, H)) return r;
+    }
+  }
+  return null;
+}
 // The button of Steam's bottom bar under a point (looking through this plugin's own overlay), or null.
 function steamBarButtonAt(doc: Document, win: Window, x: number, y: number): HTMLElement | null {
   const W = win.innerWidth;
   const H = win.innerHeight;
-  let hit: HTMLElement | null = null;
-  for (const el of doc.elementsFromPoint(x, y)) {
-    if ((el as HTMLElement).closest?.("[data-ma-root]")) continue;
-    hit = el as HTMLElement;
-    break;
-  }
   let button: HTMLElement | null = null;
-  for (let el = hit, i = 0; el && el !== doc.body && i < 14; el = el.parentElement, i++) {
+  for (let el = steamElementAt(doc, x, y), i = 0; el && el !== doc.body && i < 14; el = el.parentElement, i++) {
     const r = el.getBoundingClientRect();
-    if (r.width >= W * 0.6 && r.height <= H * 0.15 && r.bottom >= H - 3) return button; // reached the bar
+    if (isBarShape(r, W, H)) return button; // reached the bar
     if (!button && r.width < W * 0.5 && isClickable(win, el)) button = el;
   }
   return null; // not inside the bottom bar
@@ -2986,14 +2998,21 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       const H = win.innerHeight;
       const hidden = panel.style.visibility === "hidden";
       const notes: string[] = [];
-      Array.from(panel.children).forEach((c, i) => {
-        const b = c as HTMLElement;
-        if (b.tagName !== "BUTTON") return;
-        const r = b.getBoundingClientRect();
+      // Only buttons in the bottom fifth can meet the bar. The bar is looked for once per check (and
+      // only when such a button is showing), then only points inside it are examined.
+      const buttons = Array.from(panel.children).filter((c) => c.tagName === "BUTTON") as HTMLElement[];
+      const rects = buttons.map((b) => b.getBoundingClientRect());
+      const low = rects.filter((r) => !hidden && r.width > 0 && r.bottom >= H * 0.8);
+      const bar = low.length ? steamBarRect(doc, win, low.map((r) => [r.left + r.width / 2, r.top + r.height / 2])) : null;
+      buttons.forEach((b, i) => {
+        const r = rects[i];
         let over: HTMLElement | null = null;
-        if (!hidden && r.width > 0 && r.bottom >= H * 0.8) {
+        if (bar && low.includes(r)) {
           for (const [fx, fy] of POINTS) {
-            over = steamBarButtonAt(doc, win, r.left + r.width * fx, r.top + r.height * fy);
+            const x = r.left + r.width * fx;
+            const y = r.top + r.height * fy;
+            if (x < bar.left || x > bar.right || y < bar.top || y > bar.bottom) continue;
+            over = steamBarButtonAt(doc, win, x, y);
             if (over) break;
           }
         }

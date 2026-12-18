@@ -1,0 +1,15 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#1b2838;font-family:sans-serif;color:#fff;width:1280px;height:800px;overflow:hidden}
+#bar{height:40px;display:flex;justify-content:flex-end;gap:8px;padding:4px}
+#bar div{width:60px;height:32px;background:#333;border-radius:6px}
+.row{position:absolute;left:0;width:1280px;height:200px;overflow-x:auto;display:flex;gap:12px;scrollbar-width:none}#r1{top:50px}#r2{top:300px}#r3{top:550px;left:60px;width:1100px}
+.tile{flex:0 0 220px;height:180px;background:#456}
+#content{position:absolute;top:500px;left:400px}
+</style></head><body>
+<div id="bar"><div></div><div></div><div id="clk">12:34</div></div>
+<div id="r1" class="row"></div><div id="r2" class="row"></div><div id="r3" class="row"></div>
+<div id="host"></div><div id="content"></div>
+<script>for(const id of ['r1','r2','r3'])for(let i=0;i<14;i++){const d=document.createElement('div');d.className='tile';d.tabIndex=0;d.textContent=id+' game '+i;document.getElementById(id).appendChild(d)}
+document.getElementById('clk').style.cssText='width:60px;height:32px;background:#333;border-radius:6px';
+</script>
+<script src="out.js"></script></body></html>

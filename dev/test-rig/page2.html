@@ -1,0 +1,13 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#1b2838;font-family:sans-serif;color:#fff;width:1280px;height:800px;overflow:hidden}
+#bar{height:40px;display:flex;justify-content:flex-end;gap:8px;padding:4px}
+.row{position:absolute;left:0;width:1280px;height:200px;overflow-x:auto;display:flex;gap:12px;scrollbar-width:none}
+.tile{flex:0 0 200px;height:180px;background:#456;position:relative}
+.tile i{position:absolute;display:block;width:10px;height:6px;background:#789}
+</style></head><body><div id="bar"><div id="clk" style="width:60px;height:32px;background:#333">12:34</div></div>
+<div id="host"></div>
+<script>
+for(let r=0;r<3;r++){const row=document.createElement('div');row.className='row';row.style.top=(80+r*230)+'px';
+ for(let i=0;i<40;i++){const t=document.createElement('div');t.className='tile';for(let k=0;k<80;k++){const e=document.createElement('i');e.style.left=(k%10*12)+'px';e.style.top=(Math.floor(k/10)*10)+'px';t.appendChild(e)}row.appendChild(t)}
+ document.body.appendChild(row)}
+</script><script src="out.js"></script></body></html>

@@ -11,7 +11,7 @@ Bazzite, tested on a Lenovo Legion Go.
 | **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. Optionally every row on screen shows its arrows all the time; keyboard or controller navigation hides them until the mouse moves. |
 | **Middle-mouse drag** | Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still highlights a tile as normal. |
 | **Clock button** | The top-bar clock opens the Quick Access Menu (at the tab you last used). |
-| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, switching audio output, Steam's screen reader and magnifier (experimental), shortcuts to parts of Steam, and your own key presses. New docks can start from a template (Media Control, Audio Settings, Steam Menu, QAM, Accessibility). Each dock can be a row or a column, any size, always visible or rolled out from a hover spot, with its own look and name. |
+| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, switching audio output, Steam's screen reader (Game Mode), shortcuts to parts of Steam, and your own key presses. New docks can start from a template (Media Control, Audio Settings, Steam Menu, QAM, Accessibility) or as a copy of another dock. Each dock can be a row or a column, any size and spacing, always visible or rolled out from a hover spot, with its own look (backdrop, outline, tint) and name. Steam's own bottom-bar buttons always stay clickable: a dock button over one of them fades out of the way. |
 | **Click-to-keyboard** | Clicking a text field with the mouse opens Steam's on-screen keyboard (also in Steam's built-in web browser). |
 | **Mouse chords** | Hold *Left + Right + Wheel click*, or *Back + Forward side buttons*, to open the Steam menu / Quick Access / press Escape / press chosen keys. Works in games. |
 | **Accessibility-page shortcut** | A button on Steam's Accessibility settings page that opens this plugin's panel. |
@@ -48,11 +48,17 @@ Store audits list "Runs as root" for this plugin. This is why:
 
 ## Troubleshooting
 
-The plugin log (Decky settings > Developer, or `~/homebrew/logs/mighty-mouse/`) contains short
-diagnostic lines when something unexpected happens (`osk ...`, `overlay kb ...`, `dock blocked by ...`,
-`no-arrows ...`). Please include them when reporting a problem.
+In the plugin's panel, Help > **Save Diagnostic Log to Downloads** saves the plugin's recent log as a text
+file. It contains short diagnostic lines when something unexpected happens (`osk ...`, `overlay kb ...`,
+`dock blocked by ...`, `dock N: buttons giving way ...`, `screen reader ...`, `no-arrows ...`). Please attach
+it when reporting a problem.
 
-For how the code is organised and *why* it is written the way it is, read `ARCHITECTURE.md`.
+## For developers
+
+- `ARCHITECTURE.md`: how the code is organised and *why*, a map of every feature (with how to remove it), the
+  Steam and Decky internals it relies on, and what to check after a SteamOS or Decky update.
+- `dev/README.md`: tests, CPU benchmark and type check (not part of the plugin).
+- `PUBLISHING.md`: release checklist.
 
 ## Credits and how this was made
 

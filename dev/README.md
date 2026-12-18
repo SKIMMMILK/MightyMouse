@@ -1,0 +1,108 @@
+# Developer tools (tests, benchmark, type check)
+
+Nothing in this folder is part of the plugin: it is never built into `dist/`, never copied to the device, and the
+plugin's own `pnpm i` does not install it.
+
+## Setup (once)
+
+Needs Node.js 18 or newer.
+
+    cd dev
+    npm install
+    npx playwright install chromium
+
+## Running
+
+    npm test              # builds the test bundle and runs every test; outputs go to test-rig/results/
+    npm run bench         # CPU benchmark (about 3 minutes); compare with the table in ARCHITECTURE.md
+    npm run typecheck     # type check of src/index.tsx, also reports unused variables
+
+To compare two versions of the code, run the tests on each and compare the folders:
+
+    bash test-rig/run-all.sh results-before
+    # (change the code)
+    bash test-rig/run-all.sh results-after
+    diff -r test-rig/results-before test-rig/results-after
+
+The tests print what they observe rather than pass/fail, so a comparison is the way to read them. Lines with
+timings (animation samples every 50 ms, pixels a row coasted) vary a little between runs; anything else that
+changes is a real change in behaviour. Every test ends with `errors: none` when the page threw no errors.
+
+`node test-rig/prof.js <off|dock|all|allrows> [idle|mouse]` profiles one case and lists the functions using the
+most time (used to find what to make cheaper).
+
+## How it works
+
+`test-rig/build.js` bundles the real `src/index.tsx` with `@decky/api` and `@decky/ui` replaced by small stand-ins
+(`stub_api.js`, `stub_ui.js`) into `out.js`. The test pages (`page*.html`) imitate the parts of Steam's screen the
+plugin works with: game rows, the top bar and clock, a bottom bar. Each test opens a page in a headless Chromium,
+sets the settings it needs (`window.__settings`), mounts the overlay or the settings panel and reports what it sees.
+Backend calls are recorded in `window.__calls` instead of reaching Python.
+
+What the tests cannot check: Steam's real behaviour (its menus, keyboard, screen reader, the bottom bar's real
+structure). Those are checked by hand on the device; see "After a SteamOS or Decky update" in ARCHITECTURE.md.
+
+The stand-ins only cover what the plugin uses. When the plugin starts using another `@decky/ui` component, add it
+to `stub_ui.js` (and its type to `typecheck/stubs.d.ts`).
+
+## Pages
+
+| Page | Imitates |
+|---|---|
+| `page.html` | the library: top bar with clock, several game rows, room for the settings panel |
+| `page2.html` | a heavy page (~10,000 elements) for the benchmark |
+| `page3.html` | a game row and a news row with box-art pictures and captions, for arrow placement |
+| `page4.html` | three rows, for Arrows on All Rows |
+| `page5.html` | Steam's bottom bar with its own buttons |
+
+## Tests
+
+Older tests are named by number only; the label in brackets is the build round they were written for.
+
+| Test | Covers |
+|---|---|
+| t1 | dock buttons while the on-screen keyboard flag is up/down, and when the keyboard is found on the page |
+| t2 | row arrows appear; dropdowns in the panel |
+| t3 | overlay in the browser's top layer; re-promotion when something else takes the top |
+| t4 | keyboard opening once per click; dock hiding only where the keyboard covers it; arrows hiding |
+| t5 | clicking a text field opens the keyboard; the dock's keyboard button opens/closes it |
+| t6 | how fast the dock comes back after the keyboard closes |
+| t7, t8 | the dock sliding clear of Steam's left menu and back |
+| t9, t10 | middle-drag in every direction |
+| t11 | a wobbly middle click still reaches Steam; drag events |
+| t12 | wheel scrolling releases the selection |
+| t13 | the overlay does not keep re-promoting itself under a full-screen cover (screen saver, loading screen) |
+| t14, t15 | arrow placement on box art; flush arrows |
+| t16-t19, t18b | the scroll guard (the page stays put while Quick Access opens/closes) |
+| t20 | arrows sliding in |
+| t21 | Steam's own page moves still work with the guard |
+| t22 | holding an arrow scrolls continuously and coasts |
+| t23 | the game row's arrow offset, height and fixed-size options |
+| t24 | dock button labels |
+| t26, t28, t29 | settings panel: collapsed groups, order, indents, section titles |
+| t27 | takes a picture of the dock's media/volume/brightness icons (`/tmp/glyphs.png`) to look at |
+| t30 | moving custom buttons up and down |
+| t31 | choosing custom keys and Escape cancelling |
+| t32 | a custom button breathes on the dock while its settings are hovered |
+| t33 | dock renders with every option |
+| t34 | a second dock's scroll button |
+| t35 | adding and renaming docks |
+| t36 | a vertical roll-out dock's capsule |
+| t37 | Main Dock, size, template pop-up, screen reader / magnifier / audio buttons |
+| t38 | Arrows on All Rows; hidden by keyboard/controller |
+| t40 | [18d] slim nested bars, template fallback list, defaults |
+| t41 | [18e] where new docks appear; Copy an Existing Dock |
+| t42 | [18f] Show Any/All Docks; the Main Dock's own bar |
+| t43 | [18g] dividers under shut bars |
+| t44 | [18i] everything starts closed; one divider per group |
+| t45 | [18j] dividers by position, Collapse buttons, Help layout, tick sliders, dock breathing |
+| t46 | [18k] "Collapse All Sections" only while something is open |
+| t47 | [18m] side-edge Default marker per corner; Remove This Dock breathing |
+| t48 | [18n] dock buttons give way to Steam's bottom-bar buttons |
+| t50 | [18p] Collapse This Section; dock closers; 17-character names |
+| t52 | [18r] docks saved before Button Gaps |
+| t53 | [18s] Dock Backdrop, tint, transparency, uniform width |
+| t54 | [18t] roll-out dock rolls out while its settings are hovered |
+| t55 | [audit] bottom-bar check: normal bar, bar that lets the mouse through, no bar, dock above the bar |
+
+(Tests for behaviour that was later changed on purpose were removed rather than kept failing.)

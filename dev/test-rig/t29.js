@@ -1,0 +1,24 @@
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 3000 } });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await p.addInitScript(() => { window.__settings = { dockEnabled: true, arrows: true, customButtons: [{ id: "a", label: "", keys: ["ESC"] }, { id: "b", label: "", keys: ["VOLUMEUP"] }] }; });
+  await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
+  await p.evaluate(() => { const c = document.getElementById("content"); c.style.top = "0px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
+  await p.waitForTimeout(500);
+  console.log("titles:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content .pst")).map((t) => t.textContent))));
+  const openBar = (n) => p.evaluate((n) => document.querySelector(`#content .dlg[aria-label="Show ${n}"]`)?.click(), n);
+  const clickBtn = (t, last) => p.evaluate(([t, last]) => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes(t)); (last ? b[b.length - 1] : b[0]).click(); }, [t, last]);
+  await openBar("Mouse Navigation"); await p.waitForTimeout(400); await clickBtn("Arrow Appearance and Customization", false); await p.waitForTimeout(400);
+  const labels = () => p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-dd]")).map((d) => d.getAttribute("data-label") || (d.hasAttribute("data-dd") ? d.textContent : "")).filter(Boolean));
+  const l1 = await labels();
+  console.log("arrow section:", JSON.stringify(l1.slice(l1.indexOf("Arrows on All Rows Always Visible"), l1.indexOf("Arrows on All Rows Always Visible") + 8)));
+  console.log("subsection titles:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).map((b) => b.textContent.replace(/[▸▾]/g, "").trim()).filter((t) => /Customization/.test(t)))));
+  await openBar("Dock"); await p.waitForTimeout(400); await clickBtn("Dock Appearance, Location and Customization", true); await p.waitForTimeout(400);
+  await clickBtn("Dock Location", true); await p.waitForTimeout(400); await clickBtn("Dock Appearance", true); await p.waitForTimeout(400);
+  const l2 = await labels(); const i = l2.indexOf("Rename Dock");
+  console.log("dock look:", JSON.stringify(l2.slice(i, i + 11)));
+  console.log("custom rows:", JSON.stringify(await p.evaluate(() => { const out = []; document.querySelectorAll("#content [data-label], #content [data-opts], #content button.bi").forEach((e) => { const t = e.getAttribute("data-label") || (e.getAttribute("data-opts") ? e.textContent : "") || (e.tagName === "BUTTON" ? e.textContent : ""); if (/Action|Keys|Button Text|Remove|Add/.test(t)) out.push(t); }); return out; })));
+  console.log("errors:", errs.length ? errs : "none");
+  await b.close();
+})();

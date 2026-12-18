@@ -1,0 +1,18 @@
+{
+  "name": "mighty-mouse-dev",
+  "private": true,
+  "description": "Test, benchmark and type-check tools for Mighty Mouse. Not part of the plugin; never installed on the device.",
+  "scripts": {
+    "test": "bash test-rig/run-all.sh",
+    "bench": "node test-rig/build.js && node test-rig/bench.js",
+    "typecheck": "bash typecheck/typecheck.sh"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-icons": "5.7.0",
+    "typescript": "7.0.2"
+  }
+}

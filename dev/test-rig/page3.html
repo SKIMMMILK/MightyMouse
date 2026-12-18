@@ -1,0 +1,28 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#0b1320;font-family:sans-serif;color:#fff;width:1280px;height:800px;overflow:hidden}
+#bar{height:40px;display:flex;justify-content:flex-end;gap:8px;padding:4px}
+.row{position:absolute;overflow-x:auto;overflow-y:hidden;display:flex;gap:10px;scrollbar-width:none}
+#a{left:0;width:1280px;top:80px;height:300px}
+#b{left:55px;width:1170px;top:430px;height:300px}
+.t{flex:0 0 auto;display:flex;flex-direction:column;position:relative}
+.t img{display:block}
+.t .cap{height:50px;opacity:0;font-size:14px}
+.t:hover img,.t:hover .bgart{transform:translateY(-8px) scale(1.06)}
+.t:hover .cap{opacity:1}
+.c{flex:0 0 257px;display:flex;flex-direction:column;background:#334}
+.c img{display:block;width:257px;height:144px}
+.c .tx{height:90px;padding:10px}
+.c .ic{position:absolute}
+</style></head><body><div id="bar"><div id="clk" style="width:60px;height:32px;background:#333">12:34</div></div>
+<div id="host"></div>
+<script>
+const svg=(w,h,c)=>'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="'+c+'"/></svg>');
+const a=document.createElement('div');a.id='a';a.className='row';document.body.appendChild(a);
+const Q=new URLSearchParams(location.search);
+for(let i=0;i<14;i++){const t=document.createElement('div');t.className='t';const w=i==0?435:147;
+ const art=Q.get('bg')?'<div class="bgart" style="width:'+w+'px;height:220px;margin-top:10px;background-image:url(&quot;'+svg(w,220,'hsl('+(i*40)+',50%,40%)')+'&quot;)"></div>':'<img width="'+w+'" height="220" src="'+svg(w,220,'hsl('+(i*40)+',50%,40%)')+'">';
+ t.innerHTML=art+'<div class="cap">Game '+i+'</div>'+(Q.get('backdrop')&&i==3?'<img style="position:absolute;left:0;top:0;width:160px;height:290px;opacity:.3" src="'+svg(160,290,'#fff')+'">':'');a.appendChild(t);if(Q.get('caps')&&(i==3||i==4))t.querySelector('.cap').style.opacity=1}
+const b=document.createElement('div');b.id='b';b.className='row';document.body.appendChild(b);
+for(let i=0;i<14;i++){const c=document.createElement('div');c.className='c';
+ c.innerHTML='<img src="'+svg(257,144,'hsl('+(i*30)+',50%,35%)')+'"><div class="tx">News '+i+'</div>';if(Q.get('label')){const col=document.createElement('div');col.style.cssText='flex:0 0 257px;display:flex;flex-direction:column;padding-bottom:'+(Q.get('pad')||0)+'px';col.innerHTML='<div style="height:26px;font-size:13px">Yesterday</div>';col.appendChild(c);b.appendChild(col);continue}if(Q.get('plain'))c.style.background='transparent';if(Q.get('mix'))c.style.background='color-mix(in srgb, #334 80%, transparent)';if(Q.get('alpha'))c.style.background='rgba(51,51,68,.12)';b.appendChild(c)}
+</script><script src="out.js"></script></body></html>
