@@ -498,16 +498,56 @@ function updateDock(index: number, patch: Partial<DockCfg>) {
 }
 // A new extra dock: shown, no buttons yet (it appears once it has one), in a different corner than
 // the first dock so they do not sit on top of each other.
-// A new dock (docks 2-4) starts in the top left corner, so it does not land on top of the Main Dock.
-function newDock(_n: number): ExtraDock {
+// Where a new dock (docks 2-4) starts: top right, 355 from the side, 5 from the top. If a dock already
+// sits exactly there, the new one goes 40 lower (45), and so on; a dock the user has moved does not count.
+const NEW_DOCK_X = 355;
+const NEW_DOCK_Y = 5;
+const NEW_DOCK_STEP = 40;
+function newDockY(): number {
+  const docks: (DockCfg | null)[] = [dockCfg(current, 0), ...current.extraDocks];
+  let y = NEW_DOCK_Y;
+  while (y < 200 && docks.some((d) => d && d.dockAnchor === "topRight" && d.dockX === NEW_DOCK_X && d.dockY === y)) {
+    y += NEW_DOCK_STEP;
+  }
+  return y;
+}
+const newId = () => Math.random().toString(36).slice(2, 10);
+function newDock(): ExtraDock {
   return {
-    id: Math.random().toString(36).slice(2, 8),
+    id: newId().slice(0, 6),
     dockEnabled: true, dockArrows: false, qamButton: false, dockOsk: false,
-    dockGhost: DEFAULTS.dockGhost, dockShade: DEFAULTS.dockShade, dockIntensity: DEFAULTS.dockIntensity,
-    dockMode: "always", dockAnchor: "topLeft", dockX: 240, dockY: 60, rollDir: "down",
+    dockGhost: true, dockShade: "light", dockIntensity: 50,
+    dockMode: "always", dockAnchor: "topRight", dockX: NEW_DOCK_X, dockY: newDockY(), rollDir: "down",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
     customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100,
   };
+}
+// "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge, named after
+// it with (1), (2)... The Main Dock's built-in Quick Access and keyboard buttons become custom buttons
+// in the copy (other docks have no built-in buttons), in the same order, so the copy looks the same.
+function copyDock(index: number) {
+  const src = dockCfg(current, index);
+  if (!src || current.extraDocks.length >= MAX_DOCKS - 1) return;
+  const names = new Set([dockLabel(dockCfg(current, 0), 0), ...current.extraDocks.map((d, i) => dockLabel(d, i + 1))]);
+  const base = dockLabel(src, index).replace(/\s\(\d+\)$/, "");
+  let n = 1;
+  while (names.has(`${base} (${n})`)) n++;
+  const suffix = ` (${n})`;
+  const builtIn: CustomButton[] = [];
+  if (src.qamButton) builtIn.push({ id: newId(), label: "", keys: [], action: "qam" });
+  if (src.dockOsk) builtIn.push({ id: newId(), label: "", keys: [], action: "osk" });
+  const d: ExtraDock = {
+    ...(Object.fromEntries(DOCK_KEYS.map((k) => [k, src[k]])) as DockCfg),
+    id: newId().slice(0, 6),
+    dockName: base.slice(0, 24 - suffix.length).trimEnd() + suffix,
+    dockY: Math.min(src.dockY + 40, 200),
+    dockArrows: false,
+    qamButton: false,
+    dockOsk: false,
+    customButtons: [...builtIn, ...src.customButtons.map((b) => ({ ...b, id: newId() }))].slice(0, MAX_CUSTOM_BUTTONS),
+  };
+  openGroups.add(`dock-${d.id}`);
+  update({ extraDocks: [...current.extraDocks, d] });
 }
 
 // Ready-made docks offered by "Add another Dock". The template's name becomes the dock's name; its
@@ -540,9 +580,11 @@ const DOCK_TEMPLATES: DockTemplate[] = [
     buttons: ["screenreader", "osk", "magnifier", "steammenu", "qam", "back"],
   },
 ];
-// Opens Steam's own pop-up menu of the templates, under the title "Suggested Templates". False if this
-// Steam / Decky version does not offer that menu (the caller then lists the templates in the panel).
-function showTemplateMenu(target?: EventTarget): boolean {
+// Opens Steam's own pop-up menu of the templates, under the title "Suggested Templates", led by "Copy an
+// Existing Dock" (which opens a second menu listing the docks). False if this Steam / Decky version does
+// not offer that menu (the caller then lists everything in the panel instead).
+const COPY_DOCK_TITLE = "Copy an Existing Dock";
+function popupMenu(target: EventTarget | undefined, title: string, items: { label: string; run: () => void }[]): boolean {
   const ui = DeckyUI as unknown as {
     showContextMenu?: (children: ReactNode, parent?: EventTarget) => unknown;
     Menu?: unknown;
@@ -553,10 +595,10 @@ function showTemplateMenu(target?: EventTarget): boolean {
     const Menu = ui.Menu as FC<{ label: string; children?: ReactNode }>;
     const MenuItem = ui.MenuItem as FC<{ onSelected?: () => void; children?: ReactNode }>;
     ui.showContextMenu(
-      <Menu label="Suggested Templates">
-        {DOCK_TEMPLATES.map((t) => (
-          <MenuItem key={t.title} onSelected={() => addDock(t)}>
-            {t.title}
+      <Menu label={title}>
+        {items.map((it) => (
+          <MenuItem key={it.label} onSelected={it.run}>
+            {it.label}
           </MenuItem>
         ))}
       </Menu>,
@@ -564,13 +606,29 @@ function showTemplateMenu(target?: EventTarget): boolean {
     );
     return true;
   } catch (e) {
-    logDebug(`template menu failed: ${String(e)}`).catch(() => {});
+    logDebug(`menu "${title}" failed: ${String(e)}`).catch(() => {});
     return false;
   }
 }
+// Every dock by its shown name, for "Copy an Existing Dock".
+const dockChoices = () => [dockCfg(current, 0), ...current.extraDocks].map((d, i) => ({ index: i, label: dockLabel(d, i) }));
+function showTemplateMenu(target?: EventTarget): boolean {
+  return popupMenu(target, "Suggested Templates", [
+    {
+      label: COPY_DOCK_TITLE,
+      // the first menu closes on selection; the list of docks opens a moment later
+      run: () =>
+        window.setTimeout(
+          () => popupMenu(target, "Copy Which Dock?", dockChoices().map((c) => ({ label: c.label, run: () => copyDock(c.index) }))),
+          80
+        ),
+    },
+    ...DOCK_TEMPLATES.map((t) => ({ label: t.title, run: () => addDock(t) })),
+  ]);
+}
 // Adds a dock made from a template, with its settings opened straight away.
 function addDock(t: DockTemplate) {
-  const d = newDock(current.extraDocks.length + 2);
+  const d = newDock();
   d.dockName = t.name;
   d.customButtons = t.buttons.map((x) => ({
     id: Math.random().toString(36).slice(2, 10),
@@ -678,7 +736,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18d";
+const BUILD = "2026-12-18e";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4060,8 +4118,8 @@ const KeyRow: FC<{
 // sections (the ones with a header bar) start open and every subsection starts closed.
 const openGroups = new Set<string>();
 const seenHeaders = new Set<string>(); // main sections already shown once this session
-// nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer,
-// narrower bar with no dividers, so the next full-width bar (such as the next dock) reads as a new section.
+// nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer bar
+// with no dividers between them; the dock's settings end with a divider (see DockSettings).
 const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: boolean; children?: ReactNode }> = ({
   title,
   id,
@@ -4176,10 +4234,10 @@ const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: b
     </span>
   );
   const nestedRow = nested ? (
-    <div style={{ display: "flex", justifyContent: "center", padding: "3px 0" }}>
+    <div style={{ padding: "3px 0" }}>
       <DialogButton
         onClick={() => setOpen((o) => !o)}
-        style={{ width: "80%", minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px" }}
+        style={{ width: "100%", minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px" }}
       >
         {arrowMark}
         {title}
@@ -4311,7 +4369,14 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 </PanelSectionRow>
                 <PanelSectionRow>
                   <SliderField
-                    label="Distance from Top/Bottom Edge"
+                    label={
+                      // on one line this long name left the number room for one digit ("1...")
+                      <>
+                        Distance from
+                        <br />
+                        Top/Bottom Edge
+                      </>
+                    }
                     value={s.dockY}
                     min={0}
                     max={200}
@@ -4533,6 +4598,9 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </div>
               )}
             </Collapsible>
+            {/* closes off this dock's settings before the next dock (Steam's own line under the last
+                row is cut off at the end of a collapsible group, so it is drawn here) */}
+            <div style={{ height: 1, background: "rgba(255,255,255,0.1)", margin: "6px 0 2px" }} />
             </Collapsible>
           </>
         )}
@@ -4567,7 +4635,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
 const Content: FC = () => {
   useSafeEffect(() => () => setBreathe(null), []);
   const s = useSettings();
-  const [choosing, setChoosing] = useState(false); // templates listed under the button (fallback)
+  // fallback when Steam's pop-up menu is missing: the templates (or the docks to copy) listed in the panel
+  const [choosing, setChoosing] = useState<"" | "templates" | "copy">("");
   const [logMsg, setLogMsg] = useState("");
   // Text fields inside the QAM live in their own window, so listen there too
   const qamAnchor = useRef<HTMLDivElement>(null);
@@ -4781,7 +4850,8 @@ const Content: FC = () => {
               <ButtonItem
                 layout="below"
                 onClick={(e: { currentTarget?: EventTarget }) => {
-                  if (choosing || !showTemplateMenu(e?.currentTarget)) setChoosing(!choosing);
+                  if (choosing) setChoosing("");
+                  else if (!showTemplateMenu(e?.currentTarget)) setChoosing("templates");
                 }}
               >
                 {choosing ? "Cancel" : "Add Another Dock"}
@@ -4790,18 +4860,26 @@ const Content: FC = () => {
             {choosing && (
               <>
                 <PanelSectionRow>
-                  <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>Suggested Templates</div>
+                  <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>
+                    {choosing === "copy" ? "Copy Which Dock?" : "Suggested Templates"}
+                  </div>
                 </PanelSectionRow>
-                {DOCK_TEMPLATES.map((t) => (
-                  <PanelSectionRow key={t.title}>
+                {(choosing === "copy"
+                  ? dockChoices().map((c) => ({ label: c.label, run: () => copyDock(c.index) }))
+                  : [
+                      { label: COPY_DOCK_TITLE, run: () => setChoosing("copy") },
+                      ...DOCK_TEMPLATES.map((t) => ({ label: t.title, run: () => addDock(t) })),
+                    ]
+                ).map((it) => (
+                  <PanelSectionRow key={it.label}>
                     <ButtonItem
                       layout="below"
                       onClick={() => {
-                        setChoosing(false);
-                        addDock(t);
+                        if (it.label !== COPY_DOCK_TITLE) setChoosing("");
+                        it.run();
                       }}
                     >
-                      {t.title}
+                      {it.label}
                     </ButtonItem>
                   </PanelSectionRow>
                 ))}
