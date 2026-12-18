@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18q"
+BUILD = "2026-12-18r"
 
 DEFAULTS = {
     "arrows": True,
@@ -243,6 +243,8 @@ class Plugin:
             if saved.get("chord") == "off":
                 saved["chordEnabled"] = False
         self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
+        # docks saved before a newer dock option existed get that option's default
+        self.settings["extraDocks"] = self._clean_docks(self.settings.get("extraDocks", []))
         # The first dock's built-in scroll buttons became ordinary custom buttons ("Scroll Row Left/Right"):
         # anyone who had them switched on (the default) gets them as the first two custom buttons, once.
         if not self.settings.get("arrowsMigrated"):

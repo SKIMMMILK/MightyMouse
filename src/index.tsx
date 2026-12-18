@@ -510,11 +510,15 @@ const DOCK_KEYS = [
 ] as const;
 type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
 type ExtraDock = DockCfg & { id: string };
+const DOCK_DEFAULTS = Object.fromEntries(DOCK_KEYS.map((k) => [k, DEFAULTS[k]])) as unknown as DockCfg;
 const MAX_DOCKS = 4;
 const MAX_CUSTOM_BUTTONS = 20;
 // The options of dock number `index` (0 = the first dock), or null if there is no such dock.
 function dockCfg(s: Settings, index: number): DockCfg | null {
-  return index === 0 ? s : s.extraDocks[index - 1] ?? null;
+  if (index === 0) return s;
+  const d = s.extraDocks[index - 1];
+  // a dock saved before a newer option existed gets that option's default
+  return d ? ({ ...DOCK_DEFAULTS, ...d } as DockCfg) : null;
 }
 // The name shown for a dock: the user's, else "Main Dock" for the first and "Dock N" for the others.
 // Dock names are at most 17 characters, so they fit the panel's bars and "Collapse ... Section" buttons.
@@ -768,62 +772,12 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
     childrenContainerWidth: "max",
   });
 
-// A choice that opens right here in the panel, under its own button, instead of in a pop-up: the
-// current option in a full-width button below the label; pressing it lists the options underneath.
-const InlineChoice: FC<{
-  label: string;
-  options: { data: string; label: string }[];
-  value: string;
-  onChange: (v: string) => void;
-  bottomSeparator?: string;
-}> = ({ label, options, value, onChange, bottomSeparator }) => {
-  const [open, setOpen] = useState(false);
-  const cur = options.find((o) => o.data === value)?.label ?? value;
-  return (
-    <>
-      <ButtonItem
-        layout="below"
-        label={label}
-        onClick={() => setOpen(!open)}
-        {...({ bottomSeparator: open ? "none" : bottomSeparator } as {})}
-      >
-        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-          <span>{cur}</span>
-          <span style={{ display: "inline-block", transition: "transform .2s ease", transform: open ? "rotate(180deg)" : "none" }}>
-            ▾
-          </span>
-        </span>
-      </ButtonItem>
-      {open && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "2px 0 10px 12px" }}>
-          {options.map((o) => (
-            <DialogButton
-              key={o.data}
-              onClick={() => {
-                setOpen(false);
-                if (o.data !== value) onChange(o.data);
-              }}
-              style={{
-                minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px",
-                display: "flex", justifyContent: "space-between", alignItems: "center",
-              }}
-            >
-              <span>{o.label}</span>
-              <span>{o.data === value ? "✓" : ""}</span>
-            </DialogButton>
-          ))}
-        </div>
-      )}
-    </>
-  );
-};
-
 // ---------- Steam helpers (best effort: these use Steam's private UI objects) ----------
 
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18q";
+const BUILD = "2026-12-18r";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4404,7 +4358,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, InlineChoice].includes(type as never)) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -4811,22 +4765,22 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 </PanelSectionRow>
                 {s.dockVertical && (
                   <PanelSectionRow>
-                    <InlineChoice
+                    <BelowDropdown
                       label="Button Alignment"
-                      options={[
+                      rgOptions={[
                         { data: "start", label: "Left" },
                         { data: "center", label: "Center" },
                         { data: "end", label: "Right" },
                       ]}
-                      value={s.dockAlign}
-                      onChange={(v) => upd({ dockAlign: v as DockAlign })}
+                      selectedOption={s.dockAlign}
+                      onChange={(o) => upd({ dockAlign: o.data })}
                     />
                   </PanelSectionRow>
                 )}
                 <PanelSectionRow>
                   <TickSlider
                     label="Dock Size (%)"
-                    description="Grows away from the dock's corner. The Default mark is the normal size."
+                    description="Grows away from the dock's corner"
                     value={s.dockScale}
                     min={50}
                     max={300}
@@ -4838,9 +4792,10 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
-                  <SliderField
+                  <TickSlider
+                    tick={0}
                     label="Button Gaps"
-                    description="Extra space between the buttons (down the column when vertical). The start is the normal gap."
+                    description="Adjusts distance between buttons on your dock"
                     value={s.dockGap}
                     min={0}
                     max={40}
