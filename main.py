@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18p"
+BUILD = "2026-12-18q"
 
 DEFAULTS = {
     "arrows": True,
@@ -113,6 +113,7 @@ DEFAULTS = {
     "dockVertical": False,     # buttons in a column
     "dockAlign": "start",      # column alignment: start | center | end
     "dockScale": 100,          # size of the dock's buttons in % (100 = normal)
+    "dockGap": 0,              # extra space between the dock's buttons in px (0 = normal)
     "arrowsMigrated": False,   # the old built-in scroll buttons were turned into custom buttons
     "extraDocks": [],          # docks 2-4, each with the dock options above and its own buttons
     "chordEnabled": True,
@@ -374,7 +375,7 @@ class Plugin:
     # The options every dock has (the first dock keeps them at the top level of the settings).
     DOCK_KEYS = ("dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity",
                  "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone",
-                 "dockName", "dockVertical", "dockAlign", "dockScale")
+                 "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap")
 
     @classmethod
     def _clean_docks(cls, raw):

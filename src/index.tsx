@@ -427,6 +427,7 @@ type Settings = {
   dockVertical: boolean; // buttons in a column instead of a row
   dockAlign: DockAlign; // column only: buttons lined up on the left, centre or right
   dockScale: number; // size of this dock's buttons in % (100 = normal)
+  dockGap: number; // "Button Gaps": extra space between this dock's buttons in px (0 = the normal gap)
   extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
   chordLmrAction: ChordAction; // what Left + Right + Wheel click does
   chordLmrKeys: string[]; // keys pressed when that action is "custom"
@@ -472,6 +473,7 @@ const DEFAULTS: Settings = {
   dockVertical: false,
   dockAlign: "start",
   dockScale: 100,
+  dockGap: 0,
   extraDocks: [],
   chordEnabled: true,
   chordLmrAction: "menu",
@@ -504,7 +506,7 @@ const listeners = new Set<() => void>();
 const DOCK_KEYS = [
   "dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity", "dockMode",
   "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "customButtons",
-  "dockName", "dockVertical", "dockAlign", "dockScale",
+  "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap",
 ] as const;
 type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
 type ExtraDock = DockCfg & { id: string };
@@ -554,7 +556,7 @@ function newDock(): ExtraDock {
     dockGhost: true, dockShade: "light", dockIntensity: 50,
     dockMode: "always", dockAnchor: "topRight", dockX: NEW_DOCK_X, dockY: newDockY(), rollDir: "down",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
-    customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100,
+    customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100, dockGap: 0,
   };
 }
 // "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge, named after
@@ -766,12 +768,62 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
     childrenContainerWidth: "max",
   });
 
+// A choice that opens right here in the panel, under its own button, instead of in a pop-up: the
+// current option in a full-width button below the label; pressing it lists the options underneath.
+const InlineChoice: FC<{
+  label: string;
+  options: { data: string; label: string }[];
+  value: string;
+  onChange: (v: string) => void;
+  bottomSeparator?: string;
+}> = ({ label, options, value, onChange, bottomSeparator }) => {
+  const [open, setOpen] = useState(false);
+  const cur = options.find((o) => o.data === value)?.label ?? value;
+  return (
+    <>
+      <ButtonItem
+        layout="below"
+        label={label}
+        onClick={() => setOpen(!open)}
+        {...({ bottomSeparator: open ? "none" : bottomSeparator } as {})}
+      >
+        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+          <span>{cur}</span>
+          <span style={{ display: "inline-block", transition: "transform .2s ease", transform: open ? "rotate(180deg)" : "none" }}>
+            ▾
+          </span>
+        </span>
+      </ButtonItem>
+      {open && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "2px 0 10px 12px" }}>
+          {options.map((o) => (
+            <DialogButton
+              key={o.data}
+              onClick={() => {
+                setOpen(false);
+                if (o.data !== value) onChange(o.data);
+              }}
+              style={{
+                minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px",
+                display: "flex", justifyContent: "space-between", alignItems: "center",
+              }}
+            >
+              <span>{o.label}</span>
+              <span>{o.data === value ? "✓" : ""}</span>
+            </DialogButton>
+          ))}
+        </div>
+      )}
+    </>
+  );
+};
+
 // ---------- Steam helpers (best effort: these use Steam's private UI objects) ----------
 
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18p";
+const BUILD = "2026-12-18q";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -3192,7 +3244,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     display: "flex",
     flexDirection: vertical ? "column" : "row",
     alignItems: vertical ? cross : undefined,
-    gap: GAP,
+    gap: GAP + s.dockGap,
     zIndex: 2147483647,
     // an always-visible dock is see-through for the mouse except on its buttons (data-passthru), so the
     // gaps between them, and buttons giving way to Steam's bar, let clicks reach Steam underneath
@@ -3215,8 +3267,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     // A row (or column) inside a capsule, centred on the hover spot.
     const pw = vertical
       ? Math.max(...widths) + CAP_PAD_Y * 2
-      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * GAP + CAP_PAD_X * 2;
-    const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * GAP + CAP_PAD_X * 2 : BTN_H + CAP_PAD_Y * 2;
+      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2;
+    const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2 : BTN_H + CAP_PAD_Y * 2;
     const cx = (L.zl + L.zr) / 2;
     const cy = (L.zt + L.zb) / 2;
     const clampX = (v: number) => Math.min(Math.max(v, 4), L.W - pw - 4);
@@ -4352,7 +4404,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider].includes(type as never)) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, InlineChoice].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -4759,15 +4811,15 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 </PanelSectionRow>
                 {s.dockVertical && (
                   <PanelSectionRow>
-                    <BelowDropdown
+                    <InlineChoice
                       label="Button Alignment"
-                      rgOptions={[
+                      options={[
                         { data: "start", label: "Left" },
                         { data: "center", label: "Center" },
                         { data: "end", label: "Right" },
                       ]}
-                      selectedOption={s.dockAlign}
-                      onChange={(o) => upd({ dockAlign: o.data })}
+                      value={s.dockAlign}
+                      onChange={(v) => upd({ dockAlign: v as DockAlign })}
                     />
                   </PanelSectionRow>
                 )}
@@ -4783,6 +4835,18 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     tick={100}
                     allTicks
                     onChange={(v) => upd({ dockScale: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <SliderField
+                    label="Button Gaps"
+                    description="Extra space between the buttons (down the column when vertical). The start is the normal gap."
+                    value={s.dockGap}
+                    min={0}
+                    max={40}
+                    step={1}
+                    showValue
+                    onChange={(v) => upd({ dockGap: v })}
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
