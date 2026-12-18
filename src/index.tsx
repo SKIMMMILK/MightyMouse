@@ -738,7 +738,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18f";
+const BUILD = "2026-12-18g";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4253,7 +4253,13 @@ const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: b
     <>
       {headerRow ?? nestedRow ?? (
       <PanelSectionRow>
-        <ButtonItem layout="below" onClick={() => setOpen((o) => !o)}>
+        {/* Steam's divider under the bar only while the group is shut: open, the bar runs straight into
+            its own settings. (Passed untyped, so a version without the option just ignores it.) */}
+        <ButtonItem
+          layout="below"
+          {...({ bottomSeparator: open ? "none" : "standard" } as {})}
+          onClick={() => setOpen((o) => !o)}
+        >
           <span
             style={{
               display: "inline-block",
