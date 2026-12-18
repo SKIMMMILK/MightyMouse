@@ -405,11 +405,110 @@ async function settingsStoreToggle(keyRe: RegExp, name: string): Promise<boolean
   }
   return false;
 }
+// ---- 90-second watch (diagnostic) ----
+// Pressing the dock's Screen Reader or Magnifier button starts a 90-second watch: every 2 s the
+// accessibility fields in Steam's stores are compared with the last look and any change is logged,
+// and every call Steam makes to a "Set / Toggle / Enable / Disable" function of SteamClient or
+// settingsStore is logged once (name and the start of its arguments). Switching the screen reader
+// or magnifier on and off during the watch (Steam's Accessibility page, or a controller shortcut)
+// shows which setting and which call Steam uses, so the dock buttons can do the same. Everything is
+// put back when the watch ends or the plugin unloads.
+let a11ySnap: Map<string, string> | null = null;
+let a11yWatchUntil = 0;
+let a11yWatchTimer = 0;
+const spied: { o: Record<string, unknown>; k: string; f: unknown; own: boolean }[] = [];
+const spySeen = new Set<string>();
+const SPY_RE = /^(Set|Toggle|Enable|Disable)/;
+function a11ySnapshot(tag: string) {
+  try {
+    const w = window as unknown as Record<string, unknown>;
+    const fields = deepFind(A11Y_RE, Object.keys(w).filter((k) => /store$/i.test(k))).filter((x) => x.includes("="));
+    const now = new Map(fields.map((x) => [x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)] as [string, string]));
+    if (a11ySnap) {
+      const ch: string[] = [];
+      for (const [k, v] of now) if (a11ySnap.get(k) !== v) ch.push(`${k}: ${a11ySnap.get(k) ?? "(new)"} -> ${v}`);
+      for (const k of a11ySnap.keys()) if (!now.has(k)) ch.push(`${k}: gone`);
+      if (ch.length) logDebug(`a11y ${tag} changed: ${ch.join(" | ")}`).catch(() => {});
+    }
+    a11ySnap = now;
+  } catch {
+    /* diagnostic only */
+  }
+}
+function spyOn() {
+  const wrap = (o: Record<string, unknown>, path: string, k: string) => {
+    const f = o[k];
+    if (typeof f !== "function") return;
+    const own = Object.prototype.hasOwnProperty.call(o, k);
+    const w = function (this: unknown, ...a: unknown[]) {
+      let args: string;
+      try {
+        args = JSON.stringify(a).slice(0, 160);
+      } catch {
+        args = "?";
+      }
+      const line = `${path}.${k}(${args})`;
+      if (!spySeen.has(line) && spySeen.size < 80) {
+        spySeen.add(line);
+        logDebug(`a11y spy: ${line}`).catch(() => {});
+      }
+      return (f as (...x: unknown[]) => unknown).apply(this, a);
+    };
+    try {
+      o[k] = w;
+      if (o[k] === w) spied.push({ o, k, f, own });
+    } catch {
+      /* read-only: skip */
+    }
+  };
+  const sc = (window as unknown as { SteamClient?: Record<string, Record<string, unknown>> }).SteamClient ?? {};
+  for (const ns of Object.keys(sc)) {
+    const o = sc[ns];
+    if (!o || typeof o !== "object") continue;
+    for (const k of Object.keys(o)) if (SPY_RE.test(k)) wrap(o, `SteamClient.${ns}`, k);
+  }
+  const ss = (window as unknown as { settingsStore?: Record<string, unknown> }).settingsStore;
+  if (ss) {
+    const proto = Object.getPrototypeOf(ss) ?? {};
+    for (const k of Object.getOwnPropertyNames(proto)) if (SPY_RE.test(k)) wrap(ss, "settingsStore", k);
+  }
+  logDebug(`a11y: watching for 90 s (${spied.length} Steam functions)`).catch(() => {});
+}
+function spyOff() {
+  for (const x of spied.splice(0).reverse()) {
+    try {
+      if (x.own) x.o[x.k] = x.f;
+      else delete x.o[x.k]; // was inherited (settingsStore's own methods): the original shows through again
+    } catch {
+      /* ignore */
+    }
+  }
+}
+function stopA11yWatch() {
+  if (a11yWatchTimer) window.clearInterval(a11yWatchTimer);
+  a11yWatchTimer = 0;
+  spyOff();
+}
+function startA11yWatch() {
+  a11yWatchUntil = Date.now() + 90000;
+  a11ySnapshot("press");
+  if (a11yWatchTimer) return; // already watching: just extended
+  spyOn();
+  a11yWatchTimer = window.setInterval(() => {
+    a11ySnapshot("watch");
+    if (Date.now() > a11yWatchUntil) {
+      stopA11yWatch();
+      logDebug("a11y: watch ended").catch(() => {});
+    }
+  }, 2000);
+}
+
 // Calls Steam's on/off function for a feature: a Toggle function if Steam has one, else its Set
 // function with the opposite of what its Get function (or the last press) says. False if none exists.
 const lastOn: Record<string, boolean> = {};
 async function steamSwitch(name: string, toggleRe: RegExp, setRe: RegExp, getRe: RegExp): Promise<boolean> {
   logA11yOnce();
+  startA11yWatch();
   const tog = steamFns(toggleRe)[0];
   if (tog) {
     await tog.call();
@@ -771,7 +870,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18a";
+const BUILD = "2026-12-18b";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4938,6 +5037,7 @@ export default definePlugin(() => {
     icon: <MightyIcon />,
     onDismount() {
       unhookAll();
+      stopA11yWatch();
       routerHook.removeGlobalComponent("MightyMouseOverlay");
       removeEventListener("steam_menu_chord", onChord);
       removeEventListener("qam_chord", onQam);
