@@ -738,7 +738,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18h";
+const BUILD = "2026-12-18i";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4119,29 +4119,25 @@ const KeyRow: FC<{
 // A collapsible group that slides open (content is removed from the tree when closed,
 // so gamepad focus can't land on hidden rows).
 // Which collapsible groups are open. Kept for the session (until Big Picture / the plugin restarts),
-// so leaving the panel and coming back finds every group as it was left. After a restart the main
-// sections (the ones with a header bar) start open and every subsection starts closed.
+// so leaving the panel and coming back finds every group as it was left. After a restart every
+// section and subsection starts closed.
 const openGroups = new Set<string>();
-const seenHeaders = new Set<string>(); // main sections already shown once this session
 // nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer bar
-// with no dividers between them; the dock's settings end with a divider (see DockSettings).
-const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: boolean; children?: ReactNode }> = ({
-  title,
-  id,
-  header,
-  nested,
-  children,
-}) => {
+// with no dividers between them.
+// endLine: the group draws its own divider: under the bar while shut, and below everything in it while
+// open, sliding down as it opens. (Steam's own line under the last row of an open group is cut off, so
+// it cannot be used for that.)
+const Collapsible: FC<{
+  title: string;
+  id?: string;
+  header?: boolean;
+  nested?: boolean;
+  endLine?: boolean;
+  children?: ReactNode;
+}> = ({ title, id, header, nested, endLine, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
-  const [wasOpen] = useState(() => {
-    // a main section seen for the first time this session starts open
-    if (header && !seenHeaders.has(key)) {
-      seenHeaders.add(key);
-      openGroups.add(key);
-    }
-    return openGroups.has(key); // kept until Steam / the plugin restarts
-  });
+  const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
   const [open, setOpenState] = useState(wasOpen);
   const [mounted, setMounted] = useState(wasOpen);
   const [shown, setShown] = useState(wasOpen);
@@ -4257,7 +4253,7 @@ const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: b
             its own settings. (Passed untyped, so a version without the option just ignores it.) */}
         <ButtonItem
           layout="below"
-          {...({ bottomSeparator: open ? "none" : "standard" } as {})}
+          {...({ bottomSeparator: open || endLine ? "none" : "standard" } as {})}
           onClick={() => setOpen((o) => !o)}
         >
           <span
@@ -4287,6 +4283,17 @@ const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: b
             {header ? <div style={{ paddingLeft: 8 }}>{children}</div> : children}
           </div>
         </div>
+      )}
+      {endLine && (
+        <div
+          style={{
+            height: 1,
+            background: "rgba(255,255,255,0.1)",
+            marginTop: mounted ? 6 : 0,
+            marginBottom: 2,
+            transition: "margin-top .3s ease",
+          }}
+        />
       )}
       {header && <div ref={endRef} />}
     </>
@@ -4345,7 +4352,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </>
             )}
 
-            <Collapsible title="Dock Appearance, Location and Customization" id={`${idp}look`}>
+            <Collapsible title="Dock Appearance, Location and Customization" id={`${idp}look`} endLine>
               <PanelSectionRow>
                 <TextField
                   label="Rename Dock"
@@ -4609,9 +4616,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </div>
               )}
             </Collapsible>
-            {/* closes off this dock's settings before the next dock (Steam's own line under the last
-                row is cut off at the end of a collapsible group, so it is drawn here) */}
-            <div style={{ height: 1, background: "rgba(255,255,255,0.1)", margin: "6px 0 2px" }} />
             </Collapsible>
           </>
         )}
@@ -4693,7 +4697,7 @@ const Content: FC = () => {
           />
         </PanelSectionRow>
         {s.arrows && (
-          <Collapsible title="Arrow Appearance and Customization" id="nav-look">
+          <Collapsible title="Arrow Appearance and Customization" id="nav-look" endLine>
             <PanelSectionRow>
               <ToggleField
                 label="Arrows on All Rows Always Visible"
@@ -4789,7 +4793,7 @@ const Content: FC = () => {
           />
         </PanelSectionRow>
         {s.chordEnabled && (
-          <Collapsible title="Chord Customization" id="chord-custom">
+          <Collapsible title="Chord Customization" id="chord-custom" endLine>
             <ChordRow
               label="Left + Right + Wheel Click"
               action={s.chordLmrAction}
@@ -4870,7 +4874,7 @@ const Content: FC = () => {
           </>
         )}
         {s.extraDocks.map((d, i) => (
-          <Collapsible key={d.id} title={dockLabel(d, i + 1)} id={`dock-${d.id}`}>
+          <Collapsible key={d.id} title={dockLabel(d, i + 1)} id={`dock-${d.id}`} endLine>
             <DockSettings index={i + 1} />
           </Collapsible>
         ))}
