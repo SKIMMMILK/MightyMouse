@@ -291,271 +291,51 @@ function toast(title: string, body: string) {
 }
 
 // ---------- Steam's screen reader, magnifier and audio output ----------
-// Steam has no documented way for a plugin to switch its screen reader or magnifier, so Steam's own
-// functions are looked up by name while Steam runs. Everything that looks related is written to the
-// log once, so the right function can be wired up if Steam names it differently.
-type FoundFn = { path: string; call: (...a: unknown[]) => unknown };
-function steamFns(re: RegExp): FoundFn[] {
-  const out: FoundFn[] = [];
-  const sc = (window as unknown as { SteamClient?: Record<string, unknown> }).SteamClient;
-  if (!sc) return out;
-  for (const ns of Object.keys(sc)) {
-    const o = sc[ns] as Record<string, unknown> | null;
-    if (!o || typeof o !== "object") continue;
-    let keys: string[];
-    try {
-      keys = Object.keys(o);
-    } catch {
-      continue;
-    }
-    for (const k of keys) {
-      const f = o[k];
-      if (typeof f === "function" && re.test(k)) {
-        out.push({ path: `${ns}.${k}`, call: (...a) => (f as (...x: unknown[]) => unknown).apply(o, a) });
-      }
-    }
+// Steam's screen reader exists only when Steam runs as SteamOS (Game Mode); outside it the dock button
+// does nothing. Its on/off state is the client setting accessibility_screen_reader_enabled, and Steam's
+// own Accessibility switch changes it by sending Steam a settings message holding just that one field
+// (field number 26001), seen in a log: SteamClient.Settings.SetSetting("iNkMAQ==") turned it on. The
+// dock button sends the same message, so it does exactly what Steam's switch does.
+const SCREEN_READER_FIELD = 26001;
+// A settings message with one true/false field, encoded the way Steam expects it (protobuf, base64).
+function settingBool(field: number, on: boolean): string {
+  const bytes: number[] = [];
+  let tag = field * 8; // field number + wire type 0 (a number)
+  while (tag > 0x7f) {
+    bytes.push((tag & 0x7f) | 0x80);
+    tag = Math.floor(tag / 128);
   }
-  return out;
+  bytes.push(tag, on ? 1 : 0);
+  return btoa(String.fromCharCode(...bytes));
 }
-let a11yLogged = false;
-// Matches names of anything to do with Steam's accessibility features (not "tts": "SetTSOEnable" matched it).
-const A11Y_RE = /screen.?reader|magnif|accessib|text.?to.?speech|narrat|high.?contrast|reduce.?motion|color.?filter|zoom/i;
-// Looks through Steam's stores (plain objects Steam keeps on window) for fields and functions whose names
-// match `re`, a few levels deep. Returns their paths, e.g. "settingsStore.m_ClientSettings.screen_reader".
-function deepFind(re: RegExp, roots: string[], maxDepth = 3): string[] {
-  const out: string[] = [];
-  const seen = new WeakSet<object>();
-  const w = window as unknown as Record<string, unknown>;
-  let budget = 6000;
-  const walk = (o: unknown, path: string, depth: number) => {
-    if (!o || typeof o !== "object" || seen.has(o as object) || --budget < 0) return;
-    if (o instanceof Node || o === window) return;
-    seen.add(o as object);
-    let keys: string[] = [];
-    try {
-      keys = Object.keys(o as object);
-      const proto = Object.getPrototypeOf(o);
-      if (proto && proto !== Object.prototype) keys = keys.concat(Object.getOwnPropertyNames(proto).filter((k) => k !== "constructor"));
-    } catch {
-      return;
-    }
-    for (const k of keys) {
-      let v: unknown;
-      try {
-        v = (o as Record<string, unknown>)[k];
-      } catch {
-        continue;
-      }
-      if (re.test(k)) out.push(`${path}.${k}${typeof v === "function" ? "()" : `=${typeof v === "object" ? "{…}" : String(v)}`}`);
-      if (depth < maxDepth && v && typeof v === "object") walk(v, `${path}.${k}`, depth + 1);
-    }
-  };
-  for (const r of roots) {
-    try {
-      walk(w[r], r, 0);
-    } catch {
-      /* ignore */
-    }
-  }
-  return out.slice(0, 80);
-}
-function logA11yOnce() {
-  if (a11yLogged) return;
-  a11yLogged = true;
-  try {
-    const fns = steamFns(A11Y_RE).map((x) => x.path);
-    const sc = (window as unknown as { SteamClient?: Record<string, Record<string, unknown>> }).SteamClient ?? {};
-    const list = (ns: string) => Object.keys(sc[ns] ?? {}).filter((k) => typeof sc[ns][k] === "function").join(",");
-    const w = window as unknown as Record<string, unknown>;
-    const stores = Object.keys(w).filter((k) => /store$/i.test(k));
-    const ss = w.settingsStore as object | undefined;
-    const ssMethods = ss ? Object.getOwnPropertyNames(Object.getPrototypeOf(ss) ?? {}).join(",") : "none";
-    logDebug(`a11y: SteamClient matches: ${fns.join(", ") || "none"}`).catch(() => {});
-    logDebug(`a11y: SteamClient.Settings: ${list("Settings") || "none"}`).catch(() => {});
-    logDebug(`a11y: SteamClient.System: ${list("System") || "none"}`).catch(() => {});
-    logDebug(`a11y: settingsStore methods: ${ssMethods}`).catch(() => {});
-    logDebug(`a11y: store fields: ${deepFind(A11Y_RE, stores).join(" | ") || "none"}`).catch(() => {});
-  } catch (e) {
-    logDebug(`a11y: lookup failed: ${String(e)}`).catch(() => {});
-  }
-}
-// Steam's Accessibility settings are client settings kept in settingsStore. If a screen-reader field and a
-// "set setting" function are found there, the field is flipped the way the settings page would flip it.
-async function settingsStoreToggle(keyRe: RegExp, name: string): Promise<boolean> {
-  const ss = (window as unknown as { settingsStore?: Record<string, unknown> }).settingsStore;
-  if (!ss) return false;
-  const holders: [Record<string, unknown>, string][] = [];
-  for (const k of Object.keys(ss)) {
-    const v = ss[k];
-    if (v && typeof v === "object" && !Array.isArray(v)) holders.push([v as Record<string, unknown>, k]);
-  }
-  for (const [obj, holder] of holders) {
-    const key = Object.keys(obj).find((k) => keyRe.test(k) && typeof obj[k] === "boolean");
-    if (!key) continue;
-    const proto = Object.getPrototypeOf(ss) ?? {};
-    const setName = Object.getOwnPropertyNames(proto).find((m) => /^Set(Client)?Setting$/i.test(m));
-    if (!setName) {
-      logDebug(`a11y: ${name}: found ${holder}.${key} but no setter`).catch(() => {});
-      return false;
-    }
-    const next = !obj[key];
-    await (ss[setName] as (k: string, v: boolean) => unknown).call(ss, key, next);
-    logDebug(`a11y: ${name} via settingsStore.${setName}("${key}", ${next})`).catch(() => {});
-    return true;
-  }
-  return false;
-}
-// ---- 90-second watch (diagnostic) ----
-// Pressing the dock's Screen Reader or Magnifier button starts a 90-second watch: every 2 s the
-// accessibility fields in Steam's stores are compared with the last look and any change is logged,
-// and every call Steam makes to a "Set / Toggle / Enable / Disable" function of SteamClient or
-// settingsStore is logged once (name and the start of its arguments). Switching the screen reader
-// or magnifier on and off during the watch (Steam's Accessibility page, or a controller shortcut)
-// shows which setting and which call Steam uses, so the dock buttons can do the same. Everything is
-// put back when the watch ends or the plugin unloads.
-let a11ySnap: Map<string, string> | null = null;
-let a11yWatchUntil = 0;
-let a11yWatchTimer = 0;
-const spied: { o: Record<string, unknown>; k: string; f: unknown; own: boolean }[] = [];
-const spySeen = new Set<string>();
-const SPY_RE = /^(Set|Toggle|Enable|Disable)/;
-function a11ySnapshot(tag: string) {
-  try {
-    const w = window as unknown as Record<string, unknown>;
-    const fields = deepFind(A11Y_RE, Object.keys(w).filter((k) => /store$/i.test(k))).filter((x) => x.includes("="));
-    const now = new Map(fields.map((x) => [x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)] as [string, string]));
-    if (a11ySnap) {
-      const ch: string[] = [];
-      for (const [k, v] of now) if (a11ySnap.get(k) !== v) ch.push(`${k}: ${a11ySnap.get(k) ?? "(new)"} -> ${v}`);
-      for (const k of a11ySnap.keys()) if (!now.has(k)) ch.push(`${k}: gone`);
-      if (ch.length) logDebug(`a11y ${tag} changed: ${ch.join(" | ")}`).catch(() => {});
-    }
-    a11ySnap = now;
-  } catch {
-    /* diagnostic only */
-  }
-}
-function spyOn() {
-  const wrap = (o: Record<string, unknown>, path: string, k: string) => {
-    const f = o[k];
-    if (typeof f !== "function") return;
-    const own = Object.prototype.hasOwnProperty.call(o, k);
-    const w = function (this: unknown, ...a: unknown[]) {
-      let args: string;
-      try {
-        args = JSON.stringify(a).slice(0, 160);
-      } catch {
-        args = "?";
-      }
-      const line = `${path}.${k}(${args})`;
-      if (!spySeen.has(line) && spySeen.size < 80) {
-        spySeen.add(line);
-        logDebug(`a11y spy: ${line}`).catch(() => {});
-      }
-      return (f as (...x: unknown[]) => unknown).apply(this, a);
-    };
-    try {
-      o[k] = w;
-      if (o[k] === w) spied.push({ o, k, f, own });
-    } catch {
-      /* read-only: skip */
-    }
-  };
-  const sc = (window as unknown as { SteamClient?: Record<string, Record<string, unknown>> }).SteamClient ?? {};
-  for (const ns of Object.keys(sc)) {
-    const o = sc[ns];
-    // Storage is Steam's cache (profile items, keyboard skins...), not settings: skipped
-    if (!o || typeof o !== "object" || ns === "Storage") continue;
-    for (const k of Object.keys(o)) if (SPY_RE.test(k)) wrap(o, `SteamClient.${ns}`, k);
-  }
-  const ss = (window as unknown as { settingsStore?: Record<string, unknown> }).settingsStore;
-  if (ss) {
-    const proto = Object.getPrototypeOf(ss) ?? {};
-    for (const k of Object.getOwnPropertyNames(proto)) if (SPY_RE.test(k)) wrap(ss, "settingsStore", k);
-  }
-  logDebug(`a11y: watching for 90 s (${spied.length} Steam functions)`).catch(() => {});
-}
-function spyOff() {
-  for (const x of spied.splice(0).reverse()) {
-    try {
-      if (x.own) x.o[x.k] = x.f;
-      else delete x.o[x.k]; // was inherited (settingsStore's own methods): the original shows through again
-    } catch {
-      /* ignore */
-    }
-  }
-}
-function stopA11yWatch() {
-  if (a11yWatchTimer) window.clearInterval(a11yWatchTimer);
-  a11yWatchTimer = 0;
-  spyOff();
-}
-function startA11yWatch() {
-  a11yWatchUntil = Date.now() + 90000;
-  a11ySnapshot("press");
-  if (a11yWatchTimer) return; // already watching: just extended
-  spyOn();
-  a11yWatchTimer = window.setInterval(() => {
-    a11ySnapshot("watch");
-    if (Date.now() > a11yWatchUntil) {
-      stopA11yWatch();
-      logDebug("a11y: watch ended").catch(() => {});
-    }
-  }, 2000);
-}
-
-// Calls Steam's on/off function for a feature: a Toggle function if Steam has one, else its Set
-// function with the opposite of what its Get function (or the last press) says. False if none exists.
-const lastOn: Record<string, boolean> = {};
-async function steamSwitch(name: string, toggleRe: RegExp, setRe: RegExp, getRe: RegExp): Promise<boolean> {
-  logA11yOnce();
-  startA11yWatch();
-  const tog = steamFns(toggleRe)[0];
-  if (tog) {
-    await tog.call();
-    logDebug(`a11y: ${name} via ${tog.path}()`).catch(() => {});
-    return true;
-  }
-  const set = steamFns(setRe)[0];
-  if (!set) return false;
-  let on = lastOn[name] ?? false;
-  const get = steamFns(getRe)[0];
-  if (get) {
-    try {
-      const v = await get.call();
-      if (typeof v === "boolean") on = v;
-    } catch {
-      /* keep the last known state */
-    }
-  }
-  await set.call(!on);
-  lastOn[name] = !on;
-  logDebug(`a11y: ${name} via ${set.path}(${!on})`).catch(() => {});
-  return true;
-}
+const isGameMode = callable<[], boolean>("is_game_mode");
 async function toggleScreenReader() {
   try {
-    const ok = await steamSwitch("screen reader", /^Toggle\w*ScreenReader$/i, /^Set\w*ScreenReader(Enabled|On|Active)$/i,
-      /^(Get|Is)\w*ScreenReader(Enabled|On|Active)?$/i);
-    if (ok) return;
-    if (await settingsStoreToggle(/screen_?reader(_?enabled)?$/i, "screen reader")) return;
+    const w = window as unknown as {
+      settingsStore?: { m_ClientSettings?: Record<string, unknown> };
+      SteamClient?: { Settings?: { SetSetting?: (msg: string) => unknown } };
+    };
+    const cs = w.settingsStore?.m_ClientSettings;
+    const settings = w.SteamClient?.Settings;
+    if (!cs || typeof cs.accessibility_screen_reader_enabled !== "boolean" || typeof settings?.SetSetting !== "function") {
+      logDebug("screen reader: Steam's setting is not there, nothing done").catch(() => {});
+      return;
+    }
+    if (!(await isGameMode())) {
+      logDebug("screen reader: not in Game Mode, nothing done").catch(() => {});
+      return;
+    }
+    const next = !cs.accessibility_screen_reader_enabled;
+    settings.SetSetting(settingBool(SCREEN_READER_FIELD, next));
+    logDebug(`screen reader: turned ${next ? "on" : "off"}`).catch(() => {});
   } catch (e) {
-    logDebug(`a11y: screen reader failed: ${String(e)}`).catch(() => {});
+    logDebug(`screen reader failed: ${String(e)}`).catch(() => {});
   }
-  // Fallback: Steam's Accessibility settings page, where its Screen Reader switch is.
-  nav().CloseSideMenus?.();
-  nav().Navigate?.("/settings/accessibility");
-  toast("Screen Reader", "Opened Accessibility settings: the Screen Reader switch is here");
 }
+// The magnifier is switched by Steam outside its settings (pressing it changed no setting and made no
+// call a plugin can see), so for now this button does nothing.
 async function toggleMagnifier() {
-  try {
-    const ok = await steamSwitch("magnifier", /^Toggle\w*Magnifier$/i, /^Set\w*Magnifier(Enabled|On|Active|Visible)$/i,
-      /^(Get|Is)\w*Magnifier(Enabled|On|Active|Visible)?$/i);
-    if (ok) return;
-  } catch (e) {
-    logDebug(`a11y: magnifier failed: ${String(e)}`).catch(() => {});
-  }
-  toast("Magnifier", "Steam's magnifier control wasn't found yet. Details were written to the log.");
+  logDebug("magnifier: no way for a plugin to switch it yet, nothing done").catch(() => {});
 }
 // Switches to the next audio output (speakers, headphones, HDMI, Bluetooth...) and shows its name.
 const cycleAudioOutput = callable<[], { ok: boolean; name: string; error: string }>("cycle_audio_output");
@@ -652,7 +432,7 @@ const DEFAULTS: Settings = {
   dockIntensity: 5,
   dockMode: "always",
   dockAnchor: "bottomLeft",
-  dockX: 120, // the dock slides right while Steam's left-hand menu is open (see menuShift)
+  dockX: 240, // clear of Steam's left-hand menu
   dockY: 4,
   rollDir: "down",
   rollDelay: 2500,
@@ -718,15 +498,13 @@ function updateDock(index: number, patch: Partial<DockCfg>) {
 }
 // A new extra dock: shown, no buttons yet (it appears once it has one), in a different corner than
 // the first dock so they do not sit on top of each other.
-function newDock(n: number): ExtraDock {
-  const corners: Anchor[] = ["bottomRight", "topLeft", "topRight"];
-  const anchor = corners[(n - 2) % corners.length];
+// A new dock (docks 2-4) starts in the top left corner, so it does not land on top of the Main Dock.
+function newDock(_n: number): ExtraDock {
   return {
     id: Math.random().toString(36).slice(2, 8),
     dockEnabled: true, dockArrows: false, qamButton: false, dockOsk: false,
     dockGhost: DEFAULTS.dockGhost, dockShade: DEFAULTS.dockShade, dockIntensity: DEFAULTS.dockIntensity,
-    dockMode: "always", dockAnchor: anchor, dockX: anchor.endsWith("Right") ? 20 : 240,
-    dockY: anchor.startsWith("top") ? 60 : 1, rollDir: anchor.startsWith("top") ? "down" : "up",
+    dockMode: "always", dockAnchor: "topLeft", dockX: 240, dockY: 60, rollDir: "down",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
     customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100,
   };
@@ -737,6 +515,7 @@ function newDock(n: number): ExtraDock {
 // A button is a shortcut id (see SHORTCUTS) or a list of keys (see PRESETS).
 type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[] };
 const DOCK_TEMPLATES: DockTemplate[] = [
+  { title: "Custom (Make your Own)", name: "", note: "Starts empty (named Dock 2, 3 or 4)", buttons: [] },
   {
     title: "Media Control", name: "Media Control", note: "Previous Track, Play / Pause, Next Track",
     buttons: [["PREVIOUSSONG"], ["PLAYPAUSE"], ["NEXTSONG"]],
@@ -746,11 +525,12 @@ const DOCK_TEMPLATES: DockTemplate[] = [
     buttons: [["MUTE"], ["VOLUMEDOWN"], ["VOLUMEUP"], "audio-out"],
   },
   {
-    title: "Steam Menu", name: "Steam Menu", note: "Home, Library, Store, Media, Downloads, Friends & Chat, Settings, Power",
+    title: "Steam Menu Shortcuts", name: "Steam Menu",
+    note: "Home, Library, Store, Media, Downloads, Friends & Chat, Settings, Power",
     buttons: ["home", "library", "store", "media", "downloads", "chat", "settings", "power"],
   },
   {
-    title: "QAM", name: "QAM",
+    title: "Quick Access Menu Shortcuts", name: "QAM",
     note: "Notifications, Friends & Chat, Quick Settings, Performance, Soundtracks, Help, Decky, Mighty Mouse",
     buttons: ["q-notif", "chat", "q-settings", "q-perf", "q-music", "q-help", "q-decky", "q-mm"],
   },
@@ -759,8 +539,35 @@ const DOCK_TEMPLATES: DockTemplate[] = [
     note: "Screen Reader, On-Screen Keyboard, Magnifier, Steam Menu, Quick Access, Back",
     buttons: ["screenreader", "osk", "magnifier", "steammenu", "qam", "back"],
   },
-  { title: "Custom", name: "", note: "Starts empty, for your own buttons (named Dock 2, 3 or 4)", buttons: [] },
 ];
+// Opens Steam's own pop-up menu of the templates, under the title "Suggested Templates". False if this
+// Steam / Decky version does not offer that menu (the caller then lists the templates in the panel).
+function showTemplateMenu(target?: EventTarget): boolean {
+  const ui = DeckyUI as unknown as {
+    showContextMenu?: (children: ReactNode, parent?: EventTarget) => unknown;
+    Menu?: unknown;
+    MenuItem?: unknown;
+  };
+  if (typeof ui.showContextMenu !== "function" || !ui.Menu || !ui.MenuItem) return false;
+  try {
+    const Menu = ui.Menu as FC<{ label: string; children?: ReactNode }>;
+    const MenuItem = ui.MenuItem as FC<{ onSelected?: () => void; children?: ReactNode }>;
+    ui.showContextMenu(
+      <Menu label="Suggested Templates">
+        {DOCK_TEMPLATES.map((t) => (
+          <MenuItem key={t.title} onSelected={() => addDock(t)}>
+            {t.title}
+          </MenuItem>
+        ))}
+      </Menu>,
+      target ?? window
+    );
+    return true;
+  } catch (e) {
+    logDebug(`template menu failed: ${String(e)}`).catch(() => {});
+    return false;
+  }
+}
 // Adds a dock made from a template, with its settings opened straight away.
 function addDock(t: DockTemplate) {
   const d = newDock(current.extraDocks.length + 2);
@@ -871,7 +678,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18c";
+const BUILD = "2026-12-18d";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4253,7 +4060,15 @@ const KeyRow: FC<{
 // sections (the ones with a header bar) start open and every subsection starts closed.
 const openGroups = new Set<string>();
 const seenHeaders = new Set<string>(); // main sections already shown once this session
-const Collapsible: FC<{ title: string; id?: string; header?: boolean; children?: ReactNode }> = ({ title, id, header, children }) => {
+// nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer,
+// narrower bar with no dividers, so the next full-width bar (such as the next dock) reads as a new section.
+const Collapsible: FC<{ title: string; id?: string; header?: boolean; nested?: boolean; children?: ReactNode }> = ({
+  title,
+  id,
+  header,
+  nested,
+  children,
+}) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => {
@@ -4348,9 +4163,32 @@ const Collapsible: FC<{ title: string; id?: string; header?: boolean; children?:
       </div>
     </>
   ) : null;
+  const arrowMark = (
+    <span
+      style={{
+        display: "inline-block",
+        marginRight: 10,
+        transition: "transform .25s ease",
+        transform: open ? "rotate(90deg)" : "rotate(0deg)",
+      }}
+    >
+      ▸
+    </span>
+  );
+  const nestedRow = nested ? (
+    <div style={{ display: "flex", justifyContent: "center", padding: "3px 0" }}>
+      <DialogButton
+        onClick={() => setOpen((o) => !o)}
+        style={{ width: "80%", minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px" }}
+      >
+        {arrowMark}
+        {title}
+      </DialogButton>
+    </div>
+  ) : null;
   return (
     <>
-      {headerRow ?? (
+      {headerRow ?? nestedRow ?? (
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={() => setOpen((o) => !o)}>
           <span
@@ -4446,7 +4284,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   onChange={(e) => upd({ dockName: e.target.value.slice(0, 24) })}
                 />
               </PanelSectionRow>
-              <Collapsible title="Dock Location" id={`${idp}loc`}>
+              <Collapsible title="Dock Location" id={`${idp}loc`} nested>
                 <PanelSectionRow>
                   <BelowDropdown
                     label={hover ? "Hover Spot Corner" : "Dock Corner"}
@@ -4483,7 +4321,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
               </Collapsible>
-              <Collapsible title="Dock Appearance" id={`${idp}app`}>
+              <Collapsible title="Dock Appearance" id={`${idp}app`} nested>
                 <PanelSectionRow>
                   <BelowDropdown
                     label="Dock Visibility"
@@ -4627,7 +4465,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
               </Collapsible>
-              <Collapsible title="Custom Buttons" id={`${idp}custom`}>
+              <Collapsible title="Custom Buttons" id={`${idp}custom`} nested>
               {(frozenOrder
                 ? [...s.customButtons].sort((x, y) => {
                     const ix = frozenOrder.indexOf(x.id);
@@ -4729,6 +4567,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
 const Content: FC = () => {
   useSafeEffect(() => () => setBreathe(null), []);
   const s = useSettings();
+  const [choosing, setChoosing] = useState(false); // templates listed under the button (fallback)
   const [logMsg, setLogMsg] = useState("");
   // Text fields inside the QAM live in their own window, so listen there too
   const qamAnchor = useRef<HTMLDivElement>(null);
@@ -4936,19 +4775,38 @@ const Content: FC = () => {
         {s.extraDocks.length < MAX_DOCKS - 1 && (
           <div style={{ paddingTop: 12 }}>
             <PanelSectionRow>
-              {/* Opens Steam's own pop-up list (like the Action list of a custom button); picking a
-                  template adds the dock. Re-created after each new dock so it shows its label again. */}
-              <BelowDropdown
-                key={`add-dock-${s.extraDocks.length}`}
-                rgOptions={DOCK_TEMPLATES.map((t, i) => ({ data: i, label: t.title }))}
-                selectedOption={-1}
-                {...({ strDefaultLabel: "Add another Dock", menuLabel: "Choose a Dock Template" } as {})}
-                onChange={(o) => {
-                  const t = DOCK_TEMPLATES[Number(o.data)];
-                  if (t) addDock(t);
+              {/* A plain button that opens Steam's own pop-up menu, titled "Suggested Templates".
+                  Should this Steam / Decky version not offer that menu, the templates are listed
+                  under the button instead. */}
+              <ButtonItem
+                layout="below"
+                onClick={(e: { currentTarget?: EventTarget }) => {
+                  if (choosing || !showTemplateMenu(e?.currentTarget)) setChoosing(!choosing);
                 }}
-              />
+              >
+                {choosing ? "Cancel" : "Add Another Dock"}
+              </ButtonItem>
             </PanelSectionRow>
+            {choosing && (
+              <>
+                <PanelSectionRow>
+                  <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>Suggested Templates</div>
+                </PanelSectionRow>
+                {DOCK_TEMPLATES.map((t) => (
+                  <PanelSectionRow key={t.title}>
+                    <ButtonItem
+                      layout="below"
+                      onClick={() => {
+                        setChoosing(false);
+                        addDock(t);
+                      }}
+                    >
+                      {t.title}
+                    </ButtonItem>
+                  </PanelSectionRow>
+                ))}
+              </>
+            )}
           </div>
         )}
       </Collapsible>
@@ -5039,7 +4897,6 @@ export default definePlugin(() => {
     icon: <MightyIcon />,
     onDismount() {
       unhookAll();
-      stopA11yWatch();
       routerHook.removeGlobalComponent("MightyMouseOverlay");
       removeEventListener("steam_menu_chord", onChord);
       removeEventListener("qam_chord", onQam);

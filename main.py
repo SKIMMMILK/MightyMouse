@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18c"
+BUILD = "2026-12-18d"
 
 DEFAULTS = {
     "arrows": True,
@@ -101,7 +101,7 @@ DEFAULTS = {
     "dockIntensity": 5,
     "dockMode": "always",      # always | hover
     "dockAnchor": "bottomLeft",  # topRight | topLeft | bottomRight | bottomLeft
-    "dockX": 120,
+    "dockX": 240,
     "dockY": 4,
     "rollDir": "down",         # down | up | left | right
     "rollDelay": 2500,
@@ -290,6 +290,28 @@ class Plugin:
             d = getattr(decky, name, None)
             if d:
                 shutil.rmtree(d, ignore_errors=True)
+
+    # ---- Game Mode (called from the dock's screen reader button) ----
+    _gm = (0.0, False)
+
+    async def is_game_mode(self):
+        """True when Steam runs as SteamOS (Game Mode), where its screen reader exists. Told by the start
+        options Game Mode gives Steam (-steamos3 / -steamdeck); checked at most every 10 seconds."""
+        now = time.time()
+        if now - self._gm[0] < 10:
+            return self._gm[1]
+        found = False
+        for path in glob.glob("/proc/[0-9]*/cmdline"):
+            try:
+                with open(path, "rb") as f:
+                    args = f.read().split(b"\0")
+            except Exception:
+                continue
+            if b"-steamos3" in args or b"-steamdeck" in args:
+                found = True
+                break
+        self._gm = (now, found)
+        return found
 
     # ---- audio output (called from a dock button) ----
     def _as_user(self, args):
