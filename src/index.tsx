@@ -745,7 +745,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18m";
+const BUILD = "2026-12-18n";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2703,6 +2703,8 @@ const CSS = `
 @keyframes ma-breathe{0%,100%{box-shadow:inset 0 0 0 1px rgba(150,200,255,.35),0 0 0 0 rgba(110,170,255,0)}
   50%{box-shadow:inset 0 0 0 2px rgba(160,205,255,.95),0 0 14px 4px rgba(110,170,255,.75)}}
 .ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
+[data-passthru]>.ma-btn{pointer-events:auto}
+.ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
 .ma-clock{border:none;padding:0;background:transparent;cursor:pointer;
   transition:background .15s ease}
 .ma-clock:hover{background:rgba(255,255,255,.28)}
@@ -2811,6 +2813,42 @@ const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W + (/BRIGHTNESS/.tes
 // case where Steam's left-hand panel is in front of the dock for input although it is drawn behind it.
 // A switched-off stand-in for a dock that does not exist (keeps the hooks below unconditional).
 const NO_DOCK: DockCfg = { ...(DEFAULTS as DockCfg), dockEnabled: false, customButtons: [] };
+// ---- Steam's bottom bar comes first ----
+// Steam's bottom bar holds its own buttons (confirm, back, the Steam menu...). A dock button placed over
+// one of them gives way: it fades and lets the mouse through to Steam's button. The bar is found by its
+// shape (full width, short, along the bottom edge) and its buttons as the clickable things inside it
+// (a React click handler, or a pointer cursor), not by Steam's class names.
+const CLICK_PROPS = ["onClick", "onMouseDown", "onMouseUp", "onPointerDown", "onPointerUp", "onActivate"];
+function isClickable(win: Window, el: HTMLElement): boolean {
+  const k = Object.keys(el).find((x) => x.startsWith("__reactProps"));
+  const p = k ? ((el as unknown as Record<string, Record<string, unknown> | undefined>)[k] ?? null) : null;
+  if (p && CLICK_PROPS.some((n) => typeof p[n] === "function")) return true;
+  if (el.getAttribute("role") === "button") return true;
+  try {
+    return win.getComputedStyle(el).cursor === "pointer";
+  } catch {
+    return false;
+  }
+}
+// The button of Steam's bottom bar under a point (looking through this plugin's own overlay), or null.
+function steamBarButtonAt(doc: Document, win: Window, x: number, y: number): HTMLElement | null {
+  const W = win.innerWidth;
+  const H = win.innerHeight;
+  let hit: HTMLElement | null = null;
+  for (const el of doc.elementsFromPoint(x, y)) {
+    if ((el as HTMLElement).closest?.("[data-ma-root]")) continue;
+    hit = el as HTMLElement;
+    break;
+  }
+  let button: HTMLElement | null = null;
+  for (let el = hit, i = 0; el && el !== doc.body && i < 14; el = el.parentElement, i++) {
+    const r = el.getBoundingClientRect();
+    if (r.width >= W * 0.6 && r.height <= H * 0.15 && r.bottom >= H - 3) return button; // reached the bar
+    if (!button && r.width < W * 0.5 && isClickable(win, el)) button = el;
+  }
+  return null; // not inside the bottom bar
+}
+
 // "Show Any/All Docks" (only offered, and only counted, while there is more than one dock).
 const docksShown = (st: Settings) => st.docksAll || st.extraDocks.length === 0;
 const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
@@ -2889,6 +2927,48 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     };
   }, [doc, win, hover, index]);
 
+  // Buttons over one of Steam's bottom-bar buttons give way (see steamBarButtonAt), checked twice a
+  // second, as Steam's bar changes from page to page. What gives way to what is logged when it changes.
+  useSafeEffect(() => {
+    if (!win || !s.dockEnabled) return undefined;
+    let last = "";
+    const POINTS = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]];
+    const check = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const H = win.innerHeight;
+      const hidden = panel.style.visibility === "hidden";
+      const notes: string[] = [];
+      Array.from(panel.children).forEach((c, i) => {
+        const b = c as HTMLElement;
+        if (b.tagName !== "BUTTON") return;
+        const r = b.getBoundingClientRect();
+        let over: HTMLElement | null = null;
+        if (!hidden && r.width > 0 && r.bottom >= H * 0.8) {
+          for (const [fx, fy] of POINTS) {
+            over = steamBarButtonAt(doc, win, r.left + r.width * fx, r.top + r.height * fy);
+            if (over) break;
+          }
+        }
+        if (over) {
+          if (!b.hasAttribute("data-yield")) b.setAttribute("data-yield", "1");
+          notes.push(`${i + 1}:"${(over.textContent ?? "").trim().slice(0, 24)}"`);
+        } else if (b.hasAttribute("data-yield")) b.removeAttribute("data-yield");
+      });
+      const key = notes.join(" ");
+      if (key !== last) {
+        last = key;
+        logDebug(`dock ${index + 1}: buttons giving way to Steam's bottom bar: ${key || "none"}`).catch(() => {});
+      }
+    };
+    check();
+    const t = win.setInterval(check, 500);
+    return () => {
+      win.clearInterval(t);
+      panelRef.current?.querySelectorAll("[data-yield]").forEach((e) => e.removeAttribute("data-yield"));
+    };
+  }, [win, doc, s.dockEnabled, index]);
+
   // ---- keeping the dock usable when one of Steam's own panels is in front of it --------------
   // SYMPTOM (seen on the Legion Go): where the dock overlaps the left-hand "Steam" menu panel the
   // buttons are drawn on top but get no hover and ignore clicks (the right-hand Quick Access panel
@@ -2927,7 +3007,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       const x = sameWin ? e.clientX : e.screenX - win.screenX;
       const y = sameWin ? e.clientY : e.screenY - win.screenY;
       for (const b of Array.from(panel.children) as HTMLElement[]) {
-        if (b.tagName !== "BUTTON") continue;
+        if (b.tagName !== "BUTTON" || b.hasAttribute("data-yield")) continue; // giving way to Steam's bar
         const r = b.getBoundingClientRect();
         if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
           return b;
@@ -3088,7 +3168,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     alignItems: vertical ? cross : undefined,
     gap: GAP,
     zIndex: 2147483647,
-    pointerEvents: "auto",
+    // an always-visible dock is see-through for the mouse except on its buttons (data-passthru), so the
+    // gaps between them, and buttons giving way to Steam's bar, let clicks reach Steam underneath
+    pointerEvents: hover ? "auto" : "none",
   };
   const widths: number[] = [];
   if (s.dockArrows) widths.push(BTN_W);
@@ -3181,7 +3263,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           }}
         />
       )}
-      <div ref={panelRef} data-ma-dock={String(index)} className={cls} style={style}>
+      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} className={cls} style={style}>
         {s.dockArrows && (
           <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
             <span className="ma-arrow">‹</span>
