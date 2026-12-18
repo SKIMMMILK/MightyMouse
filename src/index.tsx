@@ -32,7 +32,10 @@ import {
   TextField,
   ToggleField,
 } from "@decky/ui";
-import { Component, ComponentProps, createElement, CSSProperties, FC, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Children, cloneElement, Component, ComponentProps, createContext, createElement, CSSProperties, FC, Fragment,
+  isValidElement, ReactElement, ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState,
+} from "react";
 import { createPortal } from "react-dom";
 import * as DeckyUI from "@decky/ui";
 import {
@@ -738,7 +741,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18i";
+const BUILD = "2026-12-18j";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2813,7 +2816,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const hover = s.dockMode === "hover";
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
-  const breathing = useBreathe(); // a custom button being edited in the settings
+  const breathing = useBreathe(); // a custom button, or a whole dock, being worked on in the settings
+  const dockKey = index === 0 ? "main" : st.extraDocks[index - 1]?.id ?? "";
+  const wholeDock = breathing === `dock:${dockKey}`;
+  // only this dock rolls out: for its own buttons, or its own bar
+  const shown = wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
   // Steam's own icons for shortcut buttons: look for them a few times (Steam's menus may not exist yet)
   const [, iconTick] = useState(0);
   const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
@@ -3119,11 +3126,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       background: dark ? "rgba(14,16,21,0.92)" : "rgba(92,98,110,0.92)",
       border: "1px solid rgba(255,255,255,0.14)",
       boxShadow: "0 4px 14px rgba(0,0,0,0.45)",
-      clipPath: open || breathing ? "inset(0 0 0 0)" : closed[s.rollDir],
-      opacity: open || breathing ? 1 : 0,
-      visibility: open || breathing ? "visible" : "hidden",
+      clipPath: open || shown ? "inset(0 0 0 0)" : closed[s.rollDir],
+      opacity: open || shown ? 1 : 0,
+      visibility: open || shown ? "visible" : "hidden",
       pointerEvents: open ? "auto" : "none",
-      transition: `clip-path .25s ease, opacity .2s ease, visibility 0s linear ${open || breathing ? 0 : 0.25}s`,
+      transition: `clip-path .25s ease, opacity .2s ease, visibility 0s linear ${open || shown ? 0 : 0.25}s`,
     };
     if (s.rollDir === "down" || s.rollDir === "up") {
       style.left = clampX(cx - pw / 2);
@@ -3172,13 +3179,13 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       )}
       <div ref={panelRef} data-ma-dock={String(index)} className={cls} style={style}>
         {s.dockArrows && (
-          <button className="ma-btn" title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
+          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
             <span className="ma-arrow">‹</span>
           </button>
         )}
         {s.qamButton && (
           <button
-            className="ma-btn"
+            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`}
             title="Quick Access Menu"
             onMouseDown={noFocus}
             onClick={(e) => toggleQam(e.currentTarget.ownerDocument)}
@@ -3187,13 +3194,13 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           </button>
         )}
         {s.dockArrows && (
-          <button className="ma-btn" title="Scroll right" onMouseDown={noFocus} onClick={() => go(1)}>
+          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} title="Scroll right" onMouseDown={noFocus} onClick={() => go(1)}>
             <span className="ma-arrow">›</span>
           </button>
         )}
         {s.dockOsk && (
           <button
-            className="ma-btn"
+            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`}
             title="On-Screen Keyboard"
             onMouseDown={noFocus}
             onClick={() => toggleOsk(doc)}
@@ -3204,7 +3211,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
         {customs.map((b) => (
           <button
             key={b.id}
-            className={`ma-btn ma-custom${breathing === b.id ? " ma-breathe" : ""}`}
+            className={`ma-btn ma-custom${breathing === b.id || wholeDock ? " ma-breathe" : ""}`}
             style={{ width: customW(b) }}
             title={b.action ? customLabel(b) : comboLabel(b.keys)}
             onMouseDown={noFocus}
@@ -3968,8 +3975,9 @@ const CustomButtonHeader: FC<{ n: number; count: number; onMove: (dir: -1 | 1) =
   );
 };
 
-// The custom button being worked on in the settings (hovered, or focused with a controller): its dock
-// button breathes, and a dock in hover mode rolls out, so the user can see which button it is.
+// What is being worked on in the settings (hovered, or focused with a controller): a custom button's id
+// (that dock button breathes), or "dock:<id>" for a whole dock's bar ("main" = the Main Dock; every
+// button of that dock breathes). A dock in hover mode rolls out meanwhile, so the user can see it.
 let breatheId: string | null = null;
 const breatheListeners = new Set<() => void>();
 function setBreathe(id: string | null) {
@@ -4118,27 +4126,146 @@ const KeyRow: FC<{
 
 // A collapsible group that slides open (content is removed from the tree when closed,
 // so gamepad focus can't land on hidden rows).
+// A slider with one "Default" mark, so a usual spot can be found again without eyeballing it. Steam
+// spaces its marks evenly from the lowest to the highest value, so they are laid out at the widest even
+// spacing that lands on the default. With allTicks every mark shows; otherwise only the default one does
+// (the others are hidden once Steam has drawn them; if they cannot be found, all marks are switched off
+// and only the "Default" label is left).
+function gcd(a: number, b: number): number {
+  a = Math.abs(a);
+  b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+const TickSlider: FC<ComponentProps<typeof SliderField> & { tick: number; allTicks?: boolean; bottomSeparator?: string }> = ({
+  tick,
+  allTicks,
+  ...props
+}) => {
+  const min = props.min ?? 0;
+  const max = props.max ?? 100;
+  const spacing = gcd(tick - min, max - min) || max - min || 1;
+  const count = Math.round((max - min) / spacing) + 1;
+  const index = Math.round((tick - min) / spacing);
+  const ref = useRef<HTMLDivElement>(null);
+  const [marksShown, setMarksShown] = useState(true);
+  useSafeEffect(() => {
+    const root = ref.current;
+    const win = root?.ownerDocument.defaultView;
+    if (allTicks || !root || !win) return undefined;
+    const hideOthers = () => {
+      const row = Array.from(root.querySelectorAll<HTMLElement>("*")).find((e) => e.children.length === count);
+      if (!row) return false;
+      Array.from(row.children).forEach((c, i) => {
+        const el = c as HTMLElement;
+        const want = i === index ? "" : "hidden";
+        if (el.style.visibility !== want) el.style.visibility = want;
+      });
+      return true;
+    };
+    const watcher = new MutationObserver(() => hideOthers());
+    watcher.observe(root, { childList: true, subtree: true });
+    let tries = 0;
+    const timer = win.setInterval(() => {
+      if (hideOthers()) win.clearInterval(timer);
+      else if (++tries > 10) {
+        win.clearInterval(timer);
+        setMarksShown(false);
+      }
+    }, 100);
+    hideOthers();
+    return () => {
+      watcher.disconnect();
+      win.clearInterval(timer);
+    };
+  }, [allTicks, count, index]);
+  return (
+    <div ref={ref}>
+      <SliderField
+        {...props}
+        {...({
+          notchCount: count,
+          notchTicksVisible: marksShown,
+          notchLabels: [{ notchIndex: index, label: "Default", value: tick }],
+          resetValue: tick,
+        } as {})}
+      />
+    </div>
+  );
+};
+
 // Which collapsible groups are open. Kept for the session (until Big Picture / the plugin restarts),
 // so leaving the panel and coming back finds every group as it was left. After a restart every
 // section and subsection starts closed.
 const openGroups = new Set<string>();
+// "Collapse All Sections": every group shuts, including ones not on screen right now.
+const collapseAllListeners = new Set<() => void>();
+function collapseAll() {
+  openGroups.clear();
+  collapseAllListeners.forEach((f) => f());
+}
+// Lets something inside a group shut that group (the "Collapse this Custom Buttons List" button).
+const CollapseCtx = createContext<() => void>(() => {});
+const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
+  const close = useContext(CollapseCtx);
+  return (
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={() => close()} {...(bottomSeparator ? ({ bottomSeparator } as {}) : {})}>
+        {label}
+      </ButtonItem>
+    </PanelSectionRow>
+  );
+};
+
+// ---- dividers, by position ----
+// Rows inside a group are separated by Steam's own lines. The last row of a group never draws its own
+// line: a group's closing line comes from the group (see endLine), and groups nested in another group
+// have none. So whatever is last in a group, in any order, there is never a double line or a gap.
+// The last row is found in the group's content as written (through fragments, rows and plain boxes)
+// and its line turned off; anything that is itself a group closes itself.
+const LINE_OWNERS = new Set<unknown>([ToggleField, SliderField, ButtonItem, DropdownItem, TextField]);
+function withoutLastLine(node: ReactNode): ReactNode {
+  const items = Children.toArray(node);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const el = items[i];
+    if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
+    const type = el.type as unknown;
+    if (LINE_OWNERS.has(type) || type === BelowDropdown || type === CollapseGroupButton || type === TickSlider) {
+      items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
+    } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
+      const kids = (el.props as { children?: ReactNode }).children;
+      if (kids !== undefined && kids !== null) items[i] = cloneElement(el, undefined, withoutLastLine(kids));
+    }
+    // a nested group (Collapsible) or another component: leaves its own lines as they are
+    return items;
+  }
+  return items;
+}
 // nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer bar
 // with no dividers between them.
 // endLine: the group draws its own divider: under the bar while shut, and below everything in it while
-// open, sliding down as it opens. (Steam's own line under the last row of an open group is cut off, so
-// it cannot be used for that.)
+// open, sliding down as it opens (see "dividers, by position" above).
+// onHover: called while the pointer (or controller focus) is on the bar.
 const Collapsible: FC<{
   title: string;
   id?: string;
   header?: boolean;
   nested?: boolean;
   endLine?: boolean;
+  onHover?: (on: boolean) => void;
   children?: ReactNode;
-}> = ({ title, id, header, nested, endLine, children }) => {
+}> = ({ title, id, header, nested, endLine, onHover, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
   const [open, setOpenState] = useState(wasOpen);
+  useSafeEffect(() => {
+    const shut = () => setOpenState(false);
+    collapseAllListeners.add(shut);
+    return () => {
+      collapseAllListeners.delete(shut);
+    };
+  }, []);
   const [mounted, setMounted] = useState(wasOpen);
   const [shown, setShown] = useState(wasOpen);
   const setOpen = (f: (o: boolean) => boolean) =>
@@ -4248,6 +4375,12 @@ const Collapsible: FC<{
   return (
     <>
       {headerRow ?? nestedRow ?? (
+      <div
+        onMouseEnter={onHover && (() => onHover(true))}
+        onMouseLeave={onHover && (() => onHover(false))}
+        onFocus={onHover && (() => onHover(true))}
+        onBlur={onHover && (() => onHover(false))}
+      >
       <PanelSectionRow>
         {/* Steam's divider under the bar only while the group is shut: open, the bar runs straight into
             its own settings. (Passed untyped, so a version without the option just ignores it.) */}
@@ -4269,6 +4402,7 @@ const Collapsible: FC<{
           {title}
         </ButtonItem>
       </PanelSectionRow>
+      </div>
       )}
       {mounted && (
         <div
@@ -4280,7 +4414,9 @@ const Collapsible: FC<{
           }}
         >
           <div style={{ overflow: "hidden", minHeight: 0 }}>
-            {header ? <div style={{ paddingLeft: 8 }}>{children}</div> : children}
+            <CollapseCtx.Provider value={() => setOpen(() => false)}>
+              {header ? <div style={{ paddingLeft: 8 }}>{children}</div> : withoutLastLine(children)}
+            </CollapseCtx.Provider>
           </div>
         </div>
       )}
@@ -4386,7 +4522,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
-                  <SliderField
+                  <TickSlider
+                    tick={4}
                     label={
                       // on one line this long name left the number room for one digit ("1...")
                       <>
@@ -4500,21 +4637,16 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   </PanelSectionRow>
                 )}
                 <PanelSectionRow>
-                  <SliderField
+                  <TickSlider
                     label="Dock Size (%)"
-                    description="Grows away from the dock's corner. Snaps back to 100% (the normal size) when close."
+                    description="Grows away from the dock's corner. The Default mark is the normal size."
                     value={s.dockScale}
                     min={50}
-                    max={200}
+                    max={300}
                     step={5}
-                    showValue
-                    {...({
-                      notchCount: 7,
-                      notchTicksVisible: true,
-                      notchLabels: [{ notchIndex: 2, label: "Default", value: 100 }],
-                      resetValue: 100,
-                    } as {})}
-                    onChange={(v) => upd({ dockScale: Math.abs(v - 100) <= 7 ? 100 : v })}
+                    tick={100}
+                    allTicks
+                    onChange={(v) => upd({ dockScale: v })}
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
@@ -4615,6 +4747,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </PanelSectionRow>
               </div>
               )}
+              <CollapseGroupButton label="Collapse this Custom Buttons List" />
             </Collapsible>
             </Collapsible>
           </>
@@ -4862,7 +4995,7 @@ const Content: FC = () => {
         {docksShown(s) && (
         <>
         {s.extraDocks.length > 0 ? (
-          <Collapsible title={dockLabel(s, 0)} id="dock-main">
+          <Collapsible title={dockLabel(s, 0)} id="dock-main" onHover={(on) => setBreathe(on ? "dock:main" : null)}>
             <DockSettings index={0} />
           </Collapsible>
         ) : (
@@ -4874,7 +5007,13 @@ const Content: FC = () => {
           </>
         )}
         {s.extraDocks.map((d, i) => (
-          <Collapsible key={d.id} title={dockLabel(d, i + 1)} id={`dock-${d.id}`} endLine>
+          <Collapsible
+            key={d.id}
+            title={dockLabel(d, i + 1)}
+            id={`dock-${d.id}`}
+            endLine
+            onHover={(on) => setBreathe(on ? `dock:${d.id}` : null)}
+          >
             <DockSettings index={i + 1} />
           </Collapsible>
         ))}
@@ -4931,6 +5070,14 @@ const Content: FC = () => {
 
       <PanelSection title="Help">
         <PanelSectionRow>
+          <ToggleField
+            label="Shortcut on Steam's Accessibility Page"
+            description="Adds a button there that opens these settings"
+            checked={s.accessEntry}
+            onChange={(v) => update({ accessEntry: v })}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
           <ButtonItem
             layout="below"
             description={logMsg || `Saves this plugin's recent log as a text file in your Downloads folder, to attach to a bug report (build ${BUILD})`}
@@ -4946,14 +5093,11 @@ const Content: FC = () => {
         </PanelSectionRow>
       </PanelSection>
 
-      <PanelSection title="Steam Settings">
+      <PanelSection>
         <PanelSectionRow>
-          <ToggleField
-            label="Shortcut on Steam's Accessibility Page"
-            description="Adds a button there that opens these settings"
-            checked={s.accessEntry}
-            onChange={(v) => update({ accessEntry: v })}
-          />
+          <ButtonItem layout="below" onClick={() => collapseAll()}>
+            Collapse All Sections (All Settings Unchanged!)
+          </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
     </>

@@ -17,6 +17,11 @@ decky-plugin-template README.
 4. Install that ZIP on a real device through Decky's Developer settings; test updating from the
    previous version and uninstalling (nothing should be left in ~/homebrew/settings, logs, data).
 5. Check the Quick Access panel works with a controller alone.
+6. First-launch defaults: before the first public release (and after any change to the defaults),
+   start once with no saved settings and check every setting matches the intended defaults.
+   Back up the settings, restart, check, then put them back:
+   `sudo mv ~/homebrew/settings/mighty-mouse/settings.json ~/homebrew/settings/mighty-mouse/settings-backup.json && sudo systemctl restart plugin_loader`
+   `sudo mv ~/homebrew/settings/mighty-mouse/settings-backup.json ~/homebrew/settings/mighty-mouse/settings.json && sudo systemctl restart plugin_loader`
 
 ## Listing
 - DeckyHub: open an issue/PR in github.com/mazillka/deckyhub-registry or use the registry editor at
