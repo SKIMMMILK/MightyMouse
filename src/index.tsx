@@ -741,7 +741,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18j";
+const BUILD = "2026-12-18k";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -3985,6 +3985,13 @@ function setBreathe(id: string | null) {
   breatheId = id;
   breatheListeners.forEach((f) => f());
 }
+// A dock's bar waits half a second before its dock starts breathing (custom buttons start at once).
+let dockBreatheTimer = 0;
+function breatheDockSoon(id: string | null) {
+  window.clearTimeout(dockBreatheTimer);
+  if (id) dockBreatheTimer = window.setTimeout(() => setBreathe(id), 500);
+  else if (breatheId?.startsWith("dock:")) setBreathe(null);
+}
 function useBreathe(): string | null {
   const [v, setV] = useState(breatheId);
   useSafeEffect(() => {
@@ -4126,11 +4133,11 @@ const KeyRow: FC<{
 
 // A collapsible group that slides open (content is removed from the tree when closed,
 // so gamepad focus can't land on hidden rows).
-// A slider with one "Default" mark, so a usual spot can be found again without eyeballing it. Steam
-// spaces its marks evenly from the lowest to the highest value, so they are laid out at the widest even
-// spacing that lands on the default. With allTicks every mark shows; otherwise only the default one does
-// (the others are hidden once Steam has drawn them; if they cannot be found, all marks are switched off
-// and only the "Default" label is left).
+// A slider with a "Default" mark, so a usual spot can be found again without eyeballing it (Steam also
+// offers its reset-to-default action for it). Steam spaces its marks evenly from the lowest to the
+// highest value, so they are laid out at the widest even spacing that lands on the default. With
+// allTicks the tick marks under the slider show; otherwise Steam's own option turns them off (with
+// 51 of them, the one under the default could not be lined up), leaving the "Default" marker above.
 function gcd(a: number, b: number): number {
   a = Math.abs(a);
   b = Math.abs(b);
@@ -4145,52 +4152,16 @@ const TickSlider: FC<ComponentProps<typeof SliderField> & { tick: number; allTic
   const min = props.min ?? 0;
   const max = props.max ?? 100;
   const spacing = gcd(tick - min, max - min) || max - min || 1;
-  const count = Math.round((max - min) / spacing) + 1;
-  const index = Math.round((tick - min) / spacing);
-  const ref = useRef<HTMLDivElement>(null);
-  const [marksShown, setMarksShown] = useState(true);
-  useSafeEffect(() => {
-    const root = ref.current;
-    const win = root?.ownerDocument.defaultView;
-    if (allTicks || !root || !win) return undefined;
-    const hideOthers = () => {
-      const row = Array.from(root.querySelectorAll<HTMLElement>("*")).find((e) => e.children.length === count);
-      if (!row) return false;
-      Array.from(row.children).forEach((c, i) => {
-        const el = c as HTMLElement;
-        const want = i === index ? "" : "hidden";
-        if (el.style.visibility !== want) el.style.visibility = want;
-      });
-      return true;
-    };
-    const watcher = new MutationObserver(() => hideOthers());
-    watcher.observe(root, { childList: true, subtree: true });
-    let tries = 0;
-    const timer = win.setInterval(() => {
-      if (hideOthers()) win.clearInterval(timer);
-      else if (++tries > 10) {
-        win.clearInterval(timer);
-        setMarksShown(false);
-      }
-    }, 100);
-    hideOthers();
-    return () => {
-      watcher.disconnect();
-      win.clearInterval(timer);
-    };
-  }, [allTicks, count, index]);
   return (
-    <div ref={ref}>
-      <SliderField
-        {...props}
-        {...({
-          notchCount: count,
-          notchTicksVisible: marksShown,
-          notchLabels: [{ notchIndex: index, label: "Default", value: tick }],
-          resetValue: tick,
-        } as {})}
-      />
-    </div>
+    <SliderField
+      {...props}
+      {...({
+        notchCount: Math.round((max - min) / spacing) + 1,
+        notchTicksVisible: !!allTicks,
+        notchLabels: [{ notchIndex: Math.round((tick - min) / spacing), label: "Default", value: tick }],
+        resetValue: tick,
+      } as {})}
+    />
   );
 };
 
@@ -4204,6 +4175,42 @@ function collapseAll() {
   openGroups.clear();
   collapseAllListeners.forEach((f) => f());
 }
+// Groups open on screen right now (a group inside a shut group is not on screen), so "Collapse All
+// Sections" is only offered while there is something to collapse.
+const openNow = new Set<object>();
+const openNowListeners = new Set<() => void>();
+const openNowChanged = () => openNowListeners.forEach((f) => f());
+function useAnyOpen(): boolean {
+  const [any, setAny] = useState(openNow.size > 0);
+  useSafeEffect(() => {
+    const f = () => setAny(openNow.size > 0);
+    openNowListeners.add(f);
+    f();
+    return () => {
+      openNowListeners.delete(f);
+    };
+  }, []);
+  return any;
+}
+const upMark = (
+  <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
+    <path d="M4 16l8-8 8 8z" fill="currentColor" />
+  </svg>
+);
+const CollapseAllButton: FC = () => {
+  if (!useAnyOpen()) return null;
+  return (
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={() => collapseAll()}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+          {upMark}
+          Collapse All Sections
+          {upMark}
+        </span>
+      </ButtonItem>
+    </PanelSectionRow>
+  );
+};
 // Lets something inside a group shut that group (the "Collapse this Custom Buttons List" button).
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
@@ -4259,6 +4266,16 @@ const Collapsible: FC<{
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
   const [open, setOpenState] = useState(wasOpen);
+  const me = useRef({}).current; // this group, in openNow while open on screen
+  useSafeEffect(() => {
+    if (!open) return undefined;
+    openNow.add(me);
+    openNowChanged();
+    return () => {
+      openNow.delete(me);
+      openNowChanged();
+    };
+  }, [open]);
   useSafeEffect(() => {
     const shut = () => setOpenState(false);
     collapseAllListeners.add(shut);
@@ -4644,6 +4661,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     min={50}
                     max={300}
                     step={5}
+                    showValue
                     tick={100}
                     allTicks
                     onChange={(v) => upd({ dockScale: v })}
@@ -4781,7 +4799,13 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
 };
 
 const Content: FC = () => {
-  useSafeEffect(() => () => setBreathe(null), []);
+  useSafeEffect(
+    () => () => {
+      breatheDockSoon(null);
+      setBreathe(null);
+    },
+    []
+  );
   const s = useSettings();
   // fallback when Steam's pop-up menu is missing: the templates (or the docks to copy) listed in the panel
   const [choosing, setChoosing] = useState<"" | "templates" | "copy">("");
@@ -4995,7 +5019,7 @@ const Content: FC = () => {
         {docksShown(s) && (
         <>
         {s.extraDocks.length > 0 ? (
-          <Collapsible title={dockLabel(s, 0)} id="dock-main" onHover={(on) => setBreathe(on ? "dock:main" : null)}>
+          <Collapsible title={dockLabel(s, 0)} id="dock-main" onHover={(on) => breatheDockSoon(on ? "dock:main" : null)}>
             <DockSettings index={0} />
           </Collapsible>
         ) : (
@@ -5012,7 +5036,7 @@ const Content: FC = () => {
             title={dockLabel(d, i + 1)}
             id={`dock-${d.id}`}
             endLine
-            onHover={(on) => setBreathe(on ? `dock:${d.id}` : null)}
+            onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i + 1} />
           </Collapsible>
@@ -5091,15 +5115,9 @@ const Content: FC = () => {
             Save Diagnostic Log to Downloads
           </ButtonItem>
         </PanelSectionRow>
+        <CollapseAllButton />
       </PanelSection>
 
-      <PanelSection>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => collapseAll()}>
-            Collapse All Sections (All Settings Unchanged!)
-          </ButtonItem>
-        </PanelSectionRow>
-      </PanelSection>
     </>
   );
 };
