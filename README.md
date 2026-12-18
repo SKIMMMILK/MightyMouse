@@ -4,21 +4,6 @@ Use Steam's Big Picture / gaming-mode interface with **only a mouse**. Built for
 (limited mobility, or sitting too far from the keyboard / controller). Made for SteamOS and
 Bazzite, tested on a Lenovo Legion Go.
 
-## Credits and how this was made
-
-**Designed and tested by [SKIMMMILK](https://github.com/SKIMMMILK).** SKIMMMILK came up with every
-feature, decided how each one should look and behave, and tested every build by hand on a Lenovo
-Legion Go running Bazzite, reporting bugs and refinements round after round until each feature worked
-the way it should.
-
-**Code written with AI.** The source code was written by Claude, an AI model made by Anthropic,
-working from SKIMMMILK's designs, testing and feedback. SKIMMMILK directed the work and checked every result on
-real hardware; the code itself was not written by hand.
-
-Because of this, Mighty Mouse is **not** submitted to the official Decky plugin store, whose rules
-require that generative AI did not write the majority of a plugin's code. It is shared through this
-repository's releases and through DeckyHub, where it is marked as AI-assisted.
-
 ## Features
 
 | Feature | What it does |
@@ -68,3 +53,18 @@ diagnostic lines when something unexpected happens (`osk ...`, `overlay kb ...`,
 `no-arrows ...`). Please include them when reporting a problem.
 
 For how the code is organised and *why* it is written the way it is, read `ARCHITECTURE.md`.
+
+## Credits and how this was made
+
+**Designed and tested by [SKIMMMILK](https://github.com/SKIMMMILK).** SKIMMMILK came up with every
+feature, decided how each one should look and behave, and tested every build by hand on a Lenovo
+Legion Go running Bazzite, reporting bugs and refinements round after round until each feature worked
+the way it should.
+
+**Code written with AI.** The source code was written by Claude, an AI model made by Anthropic,
+working from SKIMMMILK's designs, testing and feedback. SKIMMMILK directed the work and checked every result on
+real hardware; the code itself was not written by hand.
+
+Because of this, Mighty Mouse is **not** submitted to the official Decky plugin store, whose rules
+require that generative AI did not write the majority of a plugin's code. It is shared through this
+repository's releases and through DeckyHub, where it is marked as AI-assisted.
