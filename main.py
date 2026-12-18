@@ -77,11 +77,12 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18e"
+BUILD = "2026-12-18f"
 
 DEFAULTS = {
     "arrows": True,
     "arrowsAll": False,        # arrows on every scrollable row on screen, not only the hovered one
+    "docksAll": True,          # "Show Any/All Docks" (counts only with more than one dock)
     "middleDrag": True,
     "autoOskWeb": True,
     "arrowShade": "dark",      # dark | light

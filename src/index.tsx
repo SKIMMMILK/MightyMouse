@@ -368,6 +368,7 @@ type ChordAction = "menu" | "qam" | "esc" | "custom" | "empty";
 type Settings = {
   arrows: boolean; // hover arrows on game rows
   arrowsAll: boolean; // arrows on every scrollable row on screen, not only the hovered one
+  docksAll: boolean; // "Show Any/All Docks": with more than one dock, off hides every dock and its settings
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
   autoOskWeb: boolean; // the click-a-text-field keyboard also works in Steam's web browser
   dockEnabled: boolean; // master switch for the whole dock
@@ -413,6 +414,7 @@ type Settings = {
 const DEFAULTS: Settings = {
   arrows: true,
   arrowsAll: false,
+  docksAll: true,
   middleDrag: true,
   autoOskWeb: true,
   arrowShade: "dark",
@@ -736,7 +738,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18e";
+const BUILD = "2026-12-18f";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2802,8 +2804,11 @@ const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W + (/BRIGHTNESS/.tes
 // case where Steam's left-hand panel is in front of the dock for input although it is drawn behind it.
 // A switched-off stand-in for a dock that does not exist (keeps the hooks below unconditional).
 const NO_DOCK: DockCfg = { ...(DEFAULTS as DockCfg), dockEnabled: false, customButtons: [] };
+// "Show Any/All Docks" (only offered, and only counted, while there is more than one dock).
+const docksShown = (st: Settings) => st.docksAll || st.extraDocks.length === 0;
 const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
-  const s = dockCfg(useSettings(), index) ?? NO_DOCK;
+  const st = useSettings();
+  const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
   const win = doc.defaultView;
   const hover = s.dockMode === "hover";
   const [open, setOpen] = useState(false);
@@ -4832,10 +4837,32 @@ const Content: FC = () => {
 
       <PanelSection title="Dock">
         <Collapsible title="Dock" id="sec:Dock" header>
-        <PanelSectionRow>
-          <div style={{ fontSize: 15, fontWeight: 700, paddingTop: 4 }}>{dockLabel(s, 0)}</div>
-        </PanelSectionRow>
-        <DockSettings index={0} />
+        {/* With more than one dock: a master switch first, and the Main Dock gets its own
+            collapsible bar like the others. With only the Main Dock its settings are shown directly. */}
+        {s.extraDocks.length > 0 && (
+          <PanelSectionRow>
+            <ToggleField
+              label="Show Any/All Docks"
+              description="Shows or hides every dock, and their settings, at once"
+              checked={s.docksAll}
+              onChange={(v) => update({ docksAll: v })}
+            />
+          </PanelSectionRow>
+        )}
+        {docksShown(s) && (
+        <>
+        {s.extraDocks.length > 0 ? (
+          <Collapsible title={dockLabel(s, 0)} id="dock-main">
+            <DockSettings index={0} />
+          </Collapsible>
+        ) : (
+          <>
+            <PanelSectionRow>
+              <div style={{ fontSize: 15, fontWeight: 700, paddingTop: 4 }}>{dockLabel(s, 0)}</div>
+            </PanelSectionRow>
+            <DockSettings index={0} />
+          </>
+        )}
         {s.extraDocks.map((d, i) => (
           <Collapsible key={d.id} title={dockLabel(d, i + 1)} id={`dock-${d.id}`}>
             <DockSettings index={i + 1} />
@@ -4886,6 +4913,8 @@ const Content: FC = () => {
               </>
             )}
           </div>
+        )}
+        </>
         )}
       </Collapsible>
       </PanelSection>
