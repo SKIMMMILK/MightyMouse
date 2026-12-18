@@ -464,7 +464,8 @@ function spyOn() {
   const sc = (window as unknown as { SteamClient?: Record<string, Record<string, unknown>> }).SteamClient ?? {};
   for (const ns of Object.keys(sc)) {
     const o = sc[ns];
-    if (!o || typeof o !== "object") continue;
+    // Storage is Steam's cache (profile items, keyboard skins...), not settings: skipped
+    if (!o || typeof o !== "object" || ns === "Storage") continue;
     for (const k of Object.keys(o)) if (SPY_RE.test(k)) wrap(o, `SteamClient.${ns}`, k);
   }
   const ss = (window as unknown as { settingsStore?: Record<string, unknown> }).settingsStore;
@@ -870,7 +871,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18b";
+const BUILD = "2026-12-18c";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2892,16 +2893,17 @@ const sun = (cx: number, r: number, ray: number) => (
   </>
 );
 // Cycle Audio Source: headphones (bottom left) and a speaker (top right), with one arrow curving over
-// the top left from the headphones to the speaker and one under the bottom right back again.
+// the top left from the headphones to the speaker and one under the bottom right back again. Both
+// arrows are parts of one circle and their heads follow the curve (like a refresh symbol).
 const AUDIO_CYCLE_GLYPH = (
   <svg width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", margin: "auto" }}>
     <path d="M16.5 5h3.5l5-4v14l-5-4h-3.5z" fill="currentColor" stroke="none" />
     <path d="M28 5.2a4.2 4.2 0 0 1 0 5.6" strokeWidth="2" />
-    <path d="M5.5 16.5C3 10 6.5 4.5 13 4.5" />
-    <path d="M10.4 1.9L13 4.5L10.4 7.1" />
-    <path d="M25.5 17C28.5 23 25 27.5 20 27.5" />
-    <path d="M22.6 24.9L20 27.5L22.6 30.1" />
+    <path d="M3.2 18.3A13 13 0 0 1 14.2 3.1" />
+    <path d="M11.3 1.5L14.2 3.1L11.9 5.5" />
+    <path d="M28.8 13.7A13 13 0 0 1 20.0 28.4" />
+    <path d="M23.1 29.5L20.0 28.4L21.9 25.6" />
     <path d="M4.5 27v-3.5a5.5 5.5 0 0 1 11 0V27" />
     <rect x="2.6" y="23.5" width="4.2" height="6.5" rx="1.4" fill="currentColor" stroke="none" />
     <rect x="13.2" y="23.5" width="4.2" height="6.5" rx="1.4" fill="currentColor" stroke="none" />
