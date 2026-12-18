@@ -741,7 +741,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18k";
+const BUILD = "2026-12-18l";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4136,8 +4136,9 @@ const KeyRow: FC<{
 // A slider with a "Default" mark, so a usual spot can be found again without eyeballing it (Steam also
 // offers its reset-to-default action for it). Steam spaces its marks evenly from the lowest to the
 // highest value, so they are laid out at the widest even spacing that lands on the default. With
-// allTicks the tick marks under the slider show; otherwise Steam's own option turns them off (with
-// 51 of them, the one under the default could not be lined up), leaving the "Default" marker above.
+// allTicks the tick marks and the "Default" label show; otherwise Steam's own option turns the tick
+// marks off (with 51 of them, the one under the default could not be lined up) and the label is left
+// empty (its text could not be lined up either), keeping the marker above and the reset to default.
 function gcd(a: number, b: number): number {
   a = Math.abs(a);
   b = Math.abs(b);
@@ -4158,7 +4159,7 @@ const TickSlider: FC<ComponentProps<typeof SliderField> & { tick: number; allTic
       {...({
         notchCount: Math.round((max - min) / spacing) + 1,
         notchTicksVisible: !!allTicks,
-        notchLabels: [{ notchIndex: Math.round((tick - min) / spacing), label: "Default", value: tick }],
+        notchLabels: [{ notchIndex: Math.round((tick - min) / spacing), label: allTicks ? "Default" : "", value: tick }],
         resetValue: tick,
       } as {})}
     />
