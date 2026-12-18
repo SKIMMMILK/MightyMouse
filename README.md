@@ -4,6 +4,21 @@ Use Steam's Big Picture / gaming-mode interface with **only a mouse**. Built for
 (limited mobility, or sitting too far from the keyboard / controller). Made for SteamOS and
 Bazzite, tested on a Lenovo Legion Go.
 
+## Credits and how this was made
+
+**Designed and tested by [SKIMMMILK](https://github.com/SKIMMMILK).** SKIMMMILK came up with every
+feature, decided how each one should look and behave, and tested every build by hand on a Lenovo
+Legion Go running Bazzite, reporting bugs and refinements round after round until each feature worked
+the way it should.
+
+**Code written with AI.** The source code was written by Claude, an AI model made by Anthropic,
+working from SKIMMMILK's designs, testing and feedback. SKIMMMILK directed the work and checked every result on
+real hardware; the code itself was not written by hand.
+
+Because of this, Mighty Mouse is **not** submitted to the official Decky plugin store, whose rules
+require that generative AI did not write the majority of a plugin's code. It is shared through this
+repository's releases and through DeckyHub, where it is marked as AI-assisted.
+
 ## Features
 
 | Feature | What it does |
@@ -11,7 +26,7 @@ Bazzite, tested on a Lenovo Legion Go.
 | **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. |
 | **Middle-mouse drag** | Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still highlights a tile as normal. |
 | **Clock button** | The top-bar clock opens the Quick Access Menu (at the tab you last used). |
-| **Dock** | On-screen buttons: scroll left/right, Quick Access, on-screen keyboard, and your own key-press buttons. Always visible, or rolled out from a hover zone. |
+| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, shortcuts to parts of Steam, and your own key presses. Each dock can be a row or a column, always visible or rolled out from a hover spot, with its own look and name. |
 | **Click-to-keyboard** | Clicking a text field with the mouse opens Steam's on-screen keyboard (also in Steam's built-in web browser). |
 | **Mouse chords** | Hold *Left + Right + Wheel click*, or *Back + Forward side buttons*, to open the Steam menu / Quick Access / press Escape / press chosen keys. Works in games. |
 | **Accessibility-page shortcut** | A button on Steam's Accessibility settings page that opens this plugin's panel. |

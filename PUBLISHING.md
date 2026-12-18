@@ -22,5 +22,7 @@ decky-plugin-template README.
 - DeckyHub: open an issue/PR in github.com/mazillka/deckyhub-registry or use the registry editor at
   deckyhub.com/contribute/editor.html: repo `SKIMMMILK/MightyMouse`, plugin name
   `Mighty Mouse`, category Accessibility/Utility, asset filter `Mighty-Mouse-*.zip`.
-- Official Decky store: follow the instructions in github.com/SteamDeckHomebrew/decky-plugin-database
-  (a pull request adding this repo as a submodule; their CI builds it and a human reviews it).
+- When listing on DeckyHub, mark the plugin as AI-assisted (see "Credits and how this was made" in the README).
+- Not for the official Decky store: its submission checklist requires "Generative AI was NOT used to write
+  a majority of the code", which is not true of this plugin. Getting there would need a largely
+  hand-written rewrite.
