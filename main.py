@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18o"
+BUILD = "2026-12-18p"
 
 DEFAULTS = {
     "arrows": True,
@@ -361,6 +361,8 @@ class Plugin:
             patch["customButtons"] = self._clean_buttons(patch["customButtons"])
         if "extraDocks" in patch:
             patch["extraDocks"] = self._clean_docks(patch["extraDocks"])
+        if isinstance(patch.get("dockName"), str):
+            patch["dockName"] = patch["dockName"][:17]  # dock names: at most 17 characters
         for k in ("chordLmrKeys", "chordSideKeys"):
             if k in patch:
                 raw = patch[k] if isinstance(patch[k], list) else []
@@ -391,7 +393,7 @@ class Plugin:
                 elif isinstance(default, int):
                     dock[k] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
                 else:
-                    dock[k] = str(v)[:24] if isinstance(v, str) else default
+                    dock[k] = str(v)[:17 if k == "dockName" else 24] if isinstance(v, str) else default
             dock["customButtons"] = cls._clean_buttons(d.get("customButtons", []))
             out.append(dock)
         return out

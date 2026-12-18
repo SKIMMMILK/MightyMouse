@@ -515,8 +515,10 @@ function dockCfg(s: Settings, index: number): DockCfg | null {
   return index === 0 ? s : s.extraDocks[index - 1] ?? null;
 }
 // The name shown for a dock: the user's, else "Main Dock" for the first and "Dock N" for the others.
+// Dock names are at most 17 characters, so they fit the panel's bars and "Collapse ... Section" buttons.
+const DOCK_NAME_MAX = 17;
 const dockLabel = (c: DockCfg | null, index: number) =>
-  (c?.dockName ?? "").trim() || (index === 0 ? "Main Dock" : `Dock ${index + 1}`);
+  (c?.dockName ?? "").trim().slice(0, DOCK_NAME_MAX).trim() || (index === 0 ? "Main Dock" : `Dock ${index + 1}`);
 // Changes options of one dock.
 function updateDock(index: number, patch: Partial<DockCfg>) {
   if (index === 0) {
@@ -572,7 +574,7 @@ function copyDock(index: number) {
   const d: ExtraDock = {
     ...(Object.fromEntries(DOCK_KEYS.map((k) => [k, src[k]])) as DockCfg),
     id: newId().slice(0, 6),
-    dockName: base.slice(0, 24 - suffix.length).trimEnd() + suffix,
+    dockName: base.slice(0, DOCK_NAME_MAX - suffix.length).trimEnd() + suffix,
     dockY: Math.min(src.dockY + 40, 200),
     dockArrows: false,
     qamButton: false,
@@ -769,7 +771,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18o";
+const BUILD = "2026-12-18p";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4326,6 +4328,10 @@ const CloserButton: FC<{ label: string; onClick: () => void; bottomSeparator?: s
   </PanelSectionRow>
 );
 const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collapse All Sections" onClick={() => collapseAll()} /> : null);
+// "Collapse <dock> Section" at the end of a dock (2+ docks): only while that dock's "Dock Appearance,
+// Location and Customization" is open, as that is when the dock's settings get long.
+const DockCloser: FC<{ lookId: string; label: string; bottomSeparator?: string }> = ({ lookId, label, bottomSeparator }) =>
+  useAnyOpen((k) => k === lookId) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
 // Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
@@ -4346,7 +4352,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || type === BelowDropdown || type === CollapseGroupButton || type === TickSlider) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -4621,7 +4627,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 <TextField
                   label="Rename Dock"
                   value={s.dockName}
-                  onChange={(e) => upd({ dockName: e.target.value.slice(0, 24) })}
+                  onChange={(e) => upd({ dockName: e.target.value.slice(0, DOCK_NAME_MAX) })}
                 />
               </PanelSectionRow>
               <Collapsible title="Dock Location" id={`${idp}loc`} nested>
@@ -4929,7 +4935,6 @@ const Content: FC = () => {
   );
   const s = useSettings();
   // which "Collapse ..." buttons to offer
-  const navLookOpen = useAnyOpen((k) => k === "nav-look");
   const isDockKey: KeyMatch = (k) => k === "dock-main" || current.extraDocks.some((d) => k === `dock-${d.id}`);
   const anyDockOpen = useAnyOpen(isDockKey);
   // fallback when Steam's pop-up menu is missing: the templates (or the docks to copy) listed in the panel
@@ -5059,9 +5064,9 @@ const Content: FC = () => {
                 </ButtonItem>
               </PanelSectionRow>
             )}
+            <CollapseGroupButton label="Collapse This Section" />
           </Collapsible>
         )}
-        {s.arrows && navLookOpen && <CollapseGroupButton label="Collapse the Mouse Navigation Section" />}
       </Collapsible>
       </PanelSection>
 
@@ -5147,7 +5152,7 @@ const Content: FC = () => {
         {s.extraDocks.length > 0 ? (
           <Collapsible title={dockLabel(s, 0)} id="dock-main" endLine onHover={(on) => breatheDockSoon(on ? "dock:main" : null)}>
             <DockSettings index={0} />
-            <CollapseGroupButton label={`Collapse ${dockLabel(s, 0)} Section`} />
+            <DockCloser lookId="dock-look" label={`Collapse ${dockLabel(s, 0)} Section`} />
           </Collapsible>
         ) : (
           <>
@@ -5166,7 +5171,7 @@ const Content: FC = () => {
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i + 1} />
-            <CollapseGroupButton label={`Collapse ${dockLabel(d, i + 1)} Section`} />
+            <DockCloser lookId={`dock-${d.id}-look`} label={`Collapse ${dockLabel(d, i + 1)} Section`} />
           </Collapsible>
         ))}
         {s.extraDocks.length < MAX_DOCKS - 1 && (
