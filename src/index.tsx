@@ -787,7 +787,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18s";
+const BUILD = "2026-12-18t";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2904,7 +2904,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const dockKey = index === 0 ? "main" : st.extraDocks[index - 1]?.id ?? "";
   const wholeDock = breathing === `dock:${dockKey}`;
   // only this dock rolls out: for its own buttons, or its own bar
-  const shown = wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
+  const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
+  const shown = peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
   // Steam's own icons for shortcut buttons: look for them a few times (Steam's menus may not exist yet)
   const [, iconTick] = useState(0);
   const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
@@ -4138,6 +4139,34 @@ function setBreathe(id: string | null) {
   breatheId = id;
   breatheListeners.forEach((f) => f());
 }
+// The dock whose settings are being worked on (pointer or controller focus anywhere in them): if it
+// rolls out on hover, it stays rolled out meanwhile so edits can be seen as they happen. No breathing.
+// It lingers a moment after the pointer leaves (a dropdown's list opening elsewhere, a quick slip).
+let peekId: string | null = null;
+let peekTimer = 0;
+const peekListeners = new Set<() => void>();
+function peekDockSoon(id: string | null) {
+  window.clearTimeout(peekTimer);
+  const set = (v: string | null) => {
+    if (peekId === v) return;
+    peekId = v;
+    peekListeners.forEach((f) => f());
+  };
+  if (id) set(id);
+  else peekTimer = window.setTimeout(() => set(null), 1000);
+}
+function usePeek(): string | null {
+  const [v, setV] = useState(peekId);
+  useSafeEffect(() => {
+    const f = () => setV(peekId);
+    peekListeners.add(f);
+    f();
+    return () => {
+      peekListeners.delete(f);
+    };
+  }, []);
+  return v;
+}
 // A dock's bar waits half a second before its dock starts breathing (custom buttons start at once).
 let dockBreatheTimer = 0;
 function breatheDockSoon(id: string | null) {
@@ -4625,6 +4654,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
   // when the pointer / focus leaves that section, or the panel closes.
   const [frozenOrder, setFrozenOrder] = useState<string[] | null>(null);
   const idp = index === 0 ? "dock-" : `dock-${(s as ExtraDock).id}-`;
+  const peekKey = index === 0 ? "main" : (s as ExtraDock).id;
   // removing a whole dock asks for a second click (within 4 s)
   const [confirmRemove, setConfirmRemove] = useState(false);
   useSafeEffect(() => {
@@ -4633,7 +4663,13 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
     return () => window.clearTimeout(t);
   }, [confirmRemove]);
   return (
-    <>
+    // pointer or controller focus anywhere in this dock's settings: a roll-out dock stays rolled out
+    <div
+      onMouseEnter={() => peekDockSoon(peekKey)}
+      onMouseLeave={() => peekDockSoon(null)}
+      onFocus={() => peekDockSoon(peekKey)}
+      onBlur={() => peekDockSoon(null)}
+    >
         <PanelSectionRow>
           <ToggleField
             label="Show this Dock"
@@ -5020,7 +5056,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
           </div>
         </PanelSectionRow>
       )}
-    </>
+    </div>
   );
 };
 
@@ -5029,6 +5065,7 @@ const Content: FC = () => {
     () => () => {
       breatheDockSoon(null);
       setBreathe(null);
+      peekDockSoon(null);
     },
     []
   );
