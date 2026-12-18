@@ -16,6 +16,7 @@ import {
   definePlugin,
   removeEventListener,
   routerHook,
+  toaster,
 } from "@decky/api";
 import {
   ButtonItem,
@@ -36,7 +37,7 @@ import { createPortal } from "react-dom";
 import * as DeckyUI from "@decky/ui";
 import {
   FaArrowLeft, FaBell, FaBolt, FaCog, FaDownload, FaHome, FaImage, FaMusic, FaPlug, FaPowerOff,
-  FaQuestionCircle, FaShoppingCart, FaSteam, FaThLarge, FaUserFriends,
+  FaHeadphones, FaQuestionCircle, FaSearchPlus, FaShoppingCart, FaSteam, FaThLarge, FaUniversalAccess, FaUserFriends,
 } from "react-icons/fa";
 
 // ---------- robustness ----------
@@ -135,7 +136,7 @@ const FALLBACK_ICONS: Record<string, FC<{ size?: number }>> = {
   home: FaHome, library: FaThLarge, store: FaShoppingCart, media: FaImage, downloads: FaDownload,
   chat: FaUserFriends, settings: FaCog, power: FaPowerOff, steammenu: FaSteam, back: FaArrowLeft,
   "q-notif": FaBell, "q-settings": FaCog, "q-perf": FaBolt, "q-music": FaMusic, "q-help": FaQuestionCircle,
-  "q-decky": FaPlug,
+  "q-decky": FaPlug, screenreader: FaUniversalAccess, magnifier: FaSearchPlus, "audio-out": FaHeadphones,
 };
 const steamIcons = new Map<string, string>(); // shortcut id -> Steam's SVG markup
 const iconListeners = new Set<() => void>();
@@ -227,6 +228,9 @@ const SHORTCUTS: { id: string; label: string; option: string; group: string; run
       if (d) toggleOsk(d);
     },
   },
+  { id: "screenreader", label: "Screen Reader", option: "Screen Reader Enable", group: "Dock", run: () => void toggleScreenReader() },
+  { id: "magnifier", label: "Magnifier", option: "Toggle Magnifier", group: "Dock", run: () => void toggleMagnifier() },
+  { id: "audio-out", label: "Audio Output", option: "Cycle Audio Source", group: "Dock", run: () => void cycleAudio() },
   { id: "home", label: "Homepage", option: "Open Homepage", group: "Steam Menu", run: go("/library/home") },
   { id: "library", label: "Library", option: "Open Library", group: "Steam Menu", run: go("/library") },
   {
@@ -276,6 +280,126 @@ function openOwnSettings() {
     }
   }, 250);
 }
+// A short Steam notification (used by the dock's screen reader, magnifier and audio buttons).
+function toast(title: string, body: string) {
+  try {
+    toaster.toast({ title, body, duration: 2500 });
+  } catch {
+    /* no toaster: the log still has it */
+  }
+}
+
+// ---------- Steam's screen reader, magnifier and audio output ----------
+// Steam has no documented way for a plugin to switch its screen reader or magnifier, so Steam's own
+// functions are looked up by name while Steam runs. Everything that looks related is written to the
+// log once, so the right function can be wired up if Steam names it differently.
+type FoundFn = { path: string; call: (...a: unknown[]) => unknown };
+function steamFns(re: RegExp): FoundFn[] {
+  const out: FoundFn[] = [];
+  const sc = (window as unknown as { SteamClient?: Record<string, unknown> }).SteamClient;
+  if (!sc) return out;
+  for (const ns of Object.keys(sc)) {
+    const o = sc[ns] as Record<string, unknown> | null;
+    if (!o || typeof o !== "object") continue;
+    let keys: string[];
+    try {
+      keys = Object.keys(o);
+    } catch {
+      continue;
+    }
+    for (const k of keys) {
+      const f = o[k];
+      if (typeof f === "function" && re.test(k)) {
+        out.push({ path: `${ns}.${k}`, call: (...a) => (f as (...x: unknown[]) => unknown).apply(o, a) });
+      }
+    }
+  }
+  return out;
+}
+let a11yLogged = false;
+function logA11yOnce() {
+  if (a11yLogged) return;
+  a11yLogged = true;
+  try {
+    const re = /screen.?reader|magnif|zoom|accessib|tts|speech|orca/i;
+    const fns = steamFns(re).map((x) => x.path);
+    const w = window as unknown as Record<string, unknown>;
+    const stores = Object.keys(w).filter((k) => /store$/i.test(k));
+    const inStores = stores.flatMap((k) => {
+      try {
+        return Object.keys((w[k] as object) ?? {}).filter((x) => re.test(x)).map((x) => `${k}.${x}`);
+      } catch {
+        return [];
+      }
+    });
+    logDebug(`a11y: SteamClient functions: ${fns.join(", ") || "none"}; stores: ${stores.join(", ") || "none"}; ` +
+      `store fields: ${inStores.join(", ") || "none"}`).catch(() => {});
+  } catch (e) {
+    logDebug(`a11y: lookup failed: ${String(e)}`).catch(() => {});
+  }
+}
+// Calls Steam's on/off function for a feature: a Toggle function if Steam has one, else its Set
+// function with the opposite of what its Get function (or the last press) says. False if none exists.
+const lastOn: Record<string, boolean> = {};
+async function steamSwitch(name: string, toggleRe: RegExp, setRe: RegExp, getRe: RegExp): Promise<boolean> {
+  logA11yOnce();
+  const tog = steamFns(toggleRe)[0];
+  if (tog) {
+    await tog.call();
+    logDebug(`a11y: ${name} via ${tog.path}()`).catch(() => {});
+    return true;
+  }
+  const set = steamFns(setRe)[0];
+  if (!set) return false;
+  let on = lastOn[name] ?? false;
+  const get = steamFns(getRe)[0];
+  if (get) {
+    try {
+      const v = await get.call();
+      if (typeof v === "boolean") on = v;
+    } catch {
+      /* keep the last known state */
+    }
+  }
+  await set.call(!on);
+  lastOn[name] = !on;
+  logDebug(`a11y: ${name} via ${set.path}(${!on})`).catch(() => {});
+  return true;
+}
+async function toggleScreenReader() {
+  try {
+    const ok = await steamSwitch("screen reader", /^Toggle\w*ScreenReader$/i, /^Set\w*ScreenReader(Enabled|On|Active)$/i,
+      /^(Get|Is)\w*ScreenReader(Enabled|On|Active)?$/i);
+    if (ok) return;
+  } catch (e) {
+    logDebug(`a11y: screen reader failed: ${String(e)}`).catch(() => {});
+  }
+  // Fallback: Steam's Accessibility settings page, where its Screen Reader switch is.
+  nav().CloseSideMenus?.();
+  nav().Navigate?.("/settings/accessibility");
+  toast("Screen Reader", "Opened Accessibility settings: the Screen Reader switch is here");
+}
+async function toggleMagnifier() {
+  try {
+    const ok = await steamSwitch("magnifier", /^Toggle\w*Magnifier$/i, /^Set\w*Magnifier(Enabled|On|Active|Visible)$/i,
+      /^(Get|Is)\w*Magnifier(Enabled|On|Active|Visible)?$/i);
+    if (ok) return;
+  } catch (e) {
+    logDebug(`a11y: magnifier failed: ${String(e)}`).catch(() => {});
+  }
+  toast("Magnifier", "Steam's magnifier control wasn't found yet. Details were written to the log.");
+}
+// Switches to the next audio output (speakers, headphones, HDMI, Bluetooth...) and shows its name.
+const cycleAudioOutput = callable<[], { ok: boolean; name: string; error: string }>("cycle_audio_output");
+async function cycleAudio() {
+  try {
+    const r = await cycleAudioOutput();
+    toast("Audio Output", r.ok ? r.name : `Couldn't switch: ${r.error}`);
+  } catch (e) {
+    toast("Audio Output", `Couldn't switch: ${String(e)}`);
+  }
+}
+
 // Runs a shortcut; menus that are open are closed first when the shortcut goes to a page.
 function runShortcut(id: string, doc?: Document) {
   const sc = SHORTCUTS.find((x) => x.id === id);
@@ -322,9 +446,10 @@ type Settings = {
   zoneW: number; // hover zone size
   zoneH: number;
   showZone: boolean; // outline the hover zone (for positioning)
-  dockName: string; // the user's name for this dock ("" = "Dock 1")
+  dockName: string; // the user's name for this dock ("" = "Main Dock" for the first dock, "Dock N" for the others)
   dockVertical: boolean; // buttons in a column instead of a row
   dockAlign: DockAlign; // column only: buttons lined up on the left, centre or right
+  dockScale: number; // size of this dock's buttons in % (100 = normal)
   extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
   chordLmrAction: ChordAction; // what Left + Right + Wheel click does
   chordLmrKeys: string[]; // keys pressed when that action is "custom"
@@ -367,6 +492,7 @@ const DEFAULTS: Settings = {
   dockName: "",
   dockVertical: false,
   dockAlign: "start",
+  dockScale: 100,
   extraDocks: [],
   chordEnabled: true,
   chordLmrAction: "menu",
@@ -399,7 +525,7 @@ const listeners = new Set<() => void>();
 const DOCK_KEYS = [
   "dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity", "dockMode",
   "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "customButtons",
-  "dockName", "dockVertical", "dockAlign",
+  "dockName", "dockVertical", "dockAlign", "dockScale",
 ] as const;
 type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
 type ExtraDock = DockCfg & { id: string };
@@ -409,8 +535,9 @@ const MAX_CUSTOM_BUTTONS = 20;
 function dockCfg(s: Settings, index: number): DockCfg | null {
   return index === 0 ? s : s.extraDocks[index - 1] ?? null;
 }
-// The name shown for a dock: the user's, else "Dock N".
-const dockLabel = (c: DockCfg | null, index: number) => (c?.dockName ?? "").trim() || `Dock ${index + 1}`;
+// The name shown for a dock: the user's, else "Main Dock" for the first and "Dock N" for the others.
+const dockLabel = (c: DockCfg | null, index: number) =>
+  (c?.dockName ?? "").trim() || (index === 0 ? "Main Dock" : `Dock ${index + 1}`);
 // Changes options of one dock.
 function updateDock(index: number, patch: Partial<DockCfg>) {
   if (index === 0) {
@@ -431,8 +558,51 @@ function newDock(n: number): ExtraDock {
     dockMode: "always", dockAnchor: anchor, dockX: anchor.endsWith("Right") ? 20 : 240,
     dockY: anchor.startsWith("top") ? 60 : 1, rollDir: anchor.startsWith("top") ? "down" : "up",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
-    customButtons: [], dockName: "", dockVertical: false, dockAlign: "start",
+    customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100,
   };
+}
+
+// Ready-made docks offered by "Add another Dock". The template's name becomes the dock's name; its
+// buttons are ordinary custom buttons that can be moved, changed or removed like any other.
+// A button is a shortcut id (see SHORTCUTS) or a list of keys (see PRESETS).
+type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[] };
+const DOCK_TEMPLATES: DockTemplate[] = [
+  { title: "Blank Dock", name: "", note: "Starts empty, for your own buttons", buttons: [] },
+  {
+    title: "Media Control", name: "Media Control", note: "Previous Track, Play / Pause, Next Track",
+    buttons: [["PREVIOUSSONG"], ["PLAYPAUSE"], ["NEXTSONG"]],
+  },
+  {
+    title: "Audio Settings", name: "Audio Settings", note: "Mute, Volume Down, Volume Up, Cycle Audio Source",
+    buttons: [["MUTE"], ["VOLUMEDOWN"], ["VOLUMEUP"], "audio-out"],
+  },
+  {
+    title: "Steam Menu", name: "Steam Menu", note: "Home, Library, Store, Media, Downloads, Friends & Chat, Settings, Power",
+    buttons: ["home", "library", "store", "media", "downloads", "chat", "settings", "power"],
+  },
+  {
+    title: "QAM", name: "QAM",
+    note: "Notifications, Friends & Chat, Quick Settings, Performance, Soundtracks, Help, Decky, Mighty Mouse",
+    buttons: ["q-notif", "chat", "q-settings", "q-perf", "q-music", "q-help", "q-decky", "q-mm"],
+  },
+  {
+    title: "Accessibility", name: "Accessibility",
+    note: "Screen Reader, On-Screen Keyboard, Magnifier, Steam Menu, Quick Access, Back",
+    buttons: ["screenreader", "osk", "magnifier", "steammenu", "qam", "back"],
+  },
+];
+// Adds a dock made from a template, with its settings opened straight away.
+function addDock(t: DockTemplate) {
+  const d = newDock(current.extraDocks.length + 2);
+  d.dockName = t.name;
+  d.customButtons = t.buttons.map((x) => ({
+    id: Math.random().toString(36).slice(2, 10),
+    label: "",
+    keys: Array.isArray(x) ? x : [],
+    ...(Array.isArray(x) ? {} : { action: x }),
+  }));
+  openGroups.add(`dock-${d.id}`);
+  update({ extraDocks: [...current.extraDocks, d] });
 }
 
 function update(patch: Partial<Settings>) {
@@ -531,7 +701,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-16p";
+const BUILD = "2026-12-17a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2709,7 +2879,12 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   // Always set (also at 0), so the dock slides back when Steam's menu closes instead of jumping.
   style = {
     ...style,
-    transform: `translateX(${menuShift}px)`,
+    // Dock Size: scaled from the corner the dock is anchored to (or, in hover mode, from the side facing
+    // the hover spot), so a bigger dock grows away from its anchor and never over the screen edge.
+    transform: `translateX(${menuShift}px)${s.dockScale !== 100 ? ` scale(${s.dockScale / 100})` : ""}`,
+    transformOrigin: hover
+      ? { down: "center top", up: "center bottom", right: "left center", left: "right center" }[s.rollDir]
+      : `${/Right/.test(s.dockAnchor) ? "right" : "left"} ${/^top/.test(s.dockAnchor) ? "top" : "bottom"}`,
     transition: [style.transition, "transform .2s ease"].filter(Boolean).join(", "),
   };
 
@@ -3836,7 +4011,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
     <>
         <PanelSectionRow>
           <ToggleField
-            label={index === 0 ? "Show the Dock" : "Show This Dock"}
+            label="Show this Dock"
             description="On-screen buttons you can click with the mouse that join the taskbar"
             checked={s.dockEnabled}
             onChange={(v) => upd({ dockEnabled: v })}
@@ -3846,13 +4021,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
           <>
             {index === 0 && (
               <>
-            <PanelSectionRow>
-              <ToggleField
-                label="Scroll Left / Right Buttons"
-                checked={s.dockArrows}
-                onChange={(v) => upd({ dockArrows: v })}
-              />
-            </PanelSectionRow>
             <PanelSectionRow>
               <ToggleField
                 label="Quick Access Button"
@@ -3934,6 +4102,24 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   ]}
                   selectedOption={s.dockVertical ? "column" : "row"}
                   onChange={(o) => upd({ dockVertical: o.data === "column" })}
+                />
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <SliderField
+                  label="Dock Size (%)"
+                  description="Grows away from the dock's corner. Snaps back to 100% (the normal size) when close."
+                  value={s.dockScale}
+                  min={50}
+                  max={200}
+                  step={5}
+                  showValue
+                  {...({
+                    notchCount: 7,
+                    notchTicksVisible: true,
+                    notchLabels: [{ notchIndex: 2, label: "Default", value: 100 }],
+                    resetValue: 100,
+                  } as {})}
+                  onChange={(v) => upd({ dockScale: Math.abs(v - 100) <= 7 ? 100 : v })}
                 />
               </PanelSectionRow>
               {s.dockVertical && (
@@ -4140,6 +4326,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
 const Content: FC = () => {
   useSafeEffect(() => () => setBreathe(null), []);
   const s = useSettings();
+  const [choosing, setChoosing] = useState(false); // "Add another Dock" is showing its templates
   const [logMsg, setLogMsg] = useState("");
   // Text fields inside the QAM live in their own window, so listen there too
   const qamAnchor = useRef<HTMLDivElement>(null);
@@ -4153,8 +4340,8 @@ const Content: FC = () => {
     <>
       <div ref={qamAnchor} style={{ display: "none" }} />
 
-      <PanelSection title="QAM Clock">
-        <Collapsible title="QAM Clock" id="sec:Clock" header>
+      <PanelSection title="QAM Clock Shortcut">
+        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header>
         <PanelSectionRow>
           <ToggleField
             label="Clock Opens Quick Access"
@@ -4166,8 +4353,8 @@ const Content: FC = () => {
       </Collapsible>
       </PanelSection>
 
-      <PanelSection title="Enhanced UI Navigation">
-        <Collapsible title="Enhanced UI Navigation" id="sec:Enhanced UI Navigation" header>
+      <PanelSection title="Mouse Navigation">
+        <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header>
         <PanelSectionRow>
           <ToggleField
             label="Middle Mouse Drag to Scroll Rows"
@@ -4339,17 +4526,33 @@ const Content: FC = () => {
         {s.extraDocks.length < MAX_DOCKS - 1 && (
           <div style={{ paddingTop: 12 }}>
             <PanelSectionRow>
-              <ButtonItem
-                layout="below"
-                onClick={() => {
-                  const d = newDock(current.extraDocks.length + 2);
-                  openGroups.add(`dock-${d.id}`); // the new dock's settings open straight away
-                  update({ extraDocks: [...current.extraDocks, d] });
-                }}
-              >
-                Add another Dock
+              <ButtonItem layout="below" onClick={() => setChoosing(!choosing)}>
+                {choosing ? "Cancel" : "Add another Dock"}
               </ButtonItem>
             </PanelSectionRow>
+            {choosing && (
+              <>
+                <PanelSectionRow>
+                  <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>
+                    Pick what the new dock starts with. Its buttons can be moved, changed or removed afterwards.
+                  </div>
+                </PanelSectionRow>
+                {DOCK_TEMPLATES.map((t) => (
+                  <PanelSectionRow key={t.title}>
+                    <ButtonItem
+                      layout="below"
+                      description={t.note}
+                      onClick={() => {
+                        setChoosing(false);
+                        addDock(t);
+                      }}
+                    >
+                      {t.title}
+                    </ButtonItem>
+                  </PanelSectionRow>
+                ))}
+              </>
+            )}
           </div>
         )}
       </Collapsible>

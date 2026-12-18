@@ -11,7 +11,7 @@ Bazzite, tested on a Lenovo Legion Go.
 | **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. |
 | **Middle-mouse drag** | Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still highlights a tile as normal. |
 | **Clock button** | The top-bar clock opens the Quick Access Menu (at the tab you last used). |
-| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, shortcuts to parts of Steam, and your own key presses. Each dock can be a row or a column, always visible or rolled out from a hover spot, with its own look and name. |
+| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, switching audio output, Steam's screen reader and magnifier (experimental), shortcuts to parts of Steam, and your own key presses. New docks can start from a template (Media Control, Audio Settings, Steam Menu, QAM, Accessibility). Each dock can be a row or a column, any size, always visible or rolled out from a hover spot, with its own look and name. |
 | **Click-to-keyboard** | Clicking a text field with the mouse opens Steam's on-screen keyboard (also in Steam's built-in web browser). |
 | **Mouse chords** | Hold *Left + Right + Wheel click*, or *Back + Forward side buttons*, to open the Steam menu / Quick Access / press Escape / press chosen keys. Works in games. |
 | **Accessibility-page shortcut** | A button on Steam's Accessibility settings page that opens this plugin's panel. |

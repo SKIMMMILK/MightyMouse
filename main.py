@@ -15,7 +15,9 @@ import fcntl
 import glob
 import json
 import os
+import pwd
 import shutil
+import subprocess
 import struct
 import time
 import urllib.request
@@ -75,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-16p"
+BUILD = "2026-12-17a"
 
 DEFAULTS = {
     "arrows": True,
@@ -108,6 +110,8 @@ DEFAULTS = {
     "dockName": "",            # the first dock's name ("" = "Dock 1")
     "dockVertical": False,     # buttons in a column
     "dockAlign": "start",      # column alignment: start | center | end
+    "dockScale": 100,          # size of the dock's buttons in % (100 = normal)
+    "arrowsMigrated": False,   # the old built-in scroll buttons were turned into custom buttons
     "extraDocks": [],          # docks 2-4, each with the dock options above and its own buttons
     "chordEnabled": True,
     "chordLmrAction": "menu",  # menu | esc | custom | empty
@@ -236,6 +240,16 @@ class Plugin:
             if saved.get("chord") == "off":
                 saved["chordEnabled"] = False
         self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
+        # The first dock's built-in scroll buttons became ordinary custom buttons ("Scroll Row Left/Right"):
+        # anyone who had them switched on (the default) gets them as the first two custom buttons, once.
+        if not self.settings.get("arrowsMigrated"):
+            if self.settings.get("dockArrows", True):
+                scroll = [{"id": "scrl-l", "label": "", "keys": [], "action": "scroll-left"},
+                          {"id": "scrl-r", "label": "", "keys": [], "action": "scroll-right"}]
+                self.settings["customButtons"] = (scroll + list(self.settings.get("customButtons") or []))[:20]
+            self.settings["dockArrows"] = False
+            self.settings["arrowsMigrated"] = True
+            self._save()
         self.fds = {}        # path -> fd
         self.held = set()    # (path, code)
         self.fired = {}      # chord name -> already fired during this hold
@@ -276,6 +290,42 @@ class Plugin:
             if d:
                 shutil.rmtree(d, ignore_errors=True)
 
+    # ---- audio output (called from a dock button) ----
+    def _as_user(self, args):
+        """Runs a command as the desktop user (whose PipeWire/PulseAudio session owns the audio devices)."""
+        name = getattr(decky, "DECKY_USER", None) or os.environ.get("SUDO_USER") or "deck"
+        pw = pwd.getpwnam(name)
+        env = {"XDG_RUNTIME_DIR": f"/run/user/{pw.pw_uid}", "HOME": pw.pw_dir, "PATH": "/usr/bin:/bin:/usr/local/bin",
+               "LANG": "C"}
+        return subprocess.run(args, user=pw.pw_uid, group=pw.pw_gid, env=env, capture_output=True, text=True,
+                              timeout=5)
+
+    async def cycle_audio_output(self):
+        """Makes the next audio output (speakers, headphones, HDMI, Bluetooth...) the default, moves what is
+        playing over to it, and returns its name. Uses pactl, which works with PipeWire and PulseAudio."""
+        try:
+            sinks = json.loads(self._as_user(["pactl", "-f", "json", "list", "sinks"]).stdout or "[]")
+            sinks = [s for s in sinks if s.get("name") and s.get("name") != "auto_null"]
+            if not sinks:
+                return {"ok": False, "name": "", "error": "No audio outputs found"}
+            current = self._as_user(["pactl", "get-default-sink"]).stdout.strip()
+            names = [s["name"] for s in sinks]
+            nxt = sinks[(names.index(current) + 1) % len(sinks)] if current in names else sinks[0]
+            self._as_user(["pactl", "set-default-sink", nxt["name"]])
+            moved = self._as_user(["pactl", "list", "short", "sink-inputs"]).stdout
+            for line in moved.splitlines():
+                sid = line.split("\t")[0].strip()
+                if sid.isdigit():
+                    self._as_user(["pactl", "move-sink-input", sid, nxt["name"]])
+            label = nxt.get("description") or nxt["name"]
+            decky.logger.info(f"audio output -> {label} ({len(sinks)} outputs)")
+            return {"ok": True, "name": label, "error": ""}
+        except FileNotFoundError:
+            return {"ok": False, "name": "", "error": "pactl is not installed"}
+        except Exception as e:
+            decky.logger.error(f"cycle_audio_output failed: {e}")
+            return {"ok": False, "name": "", "error": str(e)}
+
     # ---- settings (called from the frontend) ----
     async def get_settings(self):
         return self.settings
@@ -298,7 +348,7 @@ class Plugin:
     # The options every dock has (the first dock keeps them at the top level of the settings).
     DOCK_KEYS = ("dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity",
                  "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone",
-                 "dockName", "dockVertical", "dockAlign")
+                 "dockName", "dockVertical", "dockAlign", "dockScale")
 
     @classmethod
     def _clean_docks(cls, raw):
