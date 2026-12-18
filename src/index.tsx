@@ -508,6 +508,10 @@ function updateDock(index: number, patch: Partial<DockCfg>) {
 const NEW_DOCK_X = 390;
 const NEW_DOCK_Y = 4;
 const NEW_DOCK_STEP = 40;
+// The usual Distance from Side Edge for each corner, shown as the slider's Default marker (and what
+// its reset goes back to). Switching corners keeps the user's distance; only the marker moves.
+// Left corners: clear of Steam's left-hand menu. Top right: where new docks start.
+const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 240, bottomLeft: 240, topRight: NEW_DOCK_X, bottomRight: 575 };
 function newDockY(): number {
   const docks: (DockCfg | null)[] = [dockCfg(current, 0), ...current.extraDocks];
   let y = NEW_DOCK_Y;
@@ -741,7 +745,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18l";
+const BUILD = "2026-12-18m";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4529,7 +4533,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
-                  <SliderField
+                  <TickSlider
+                    tick={SIDE_EDGE_DEFAULT[s.dockAnchor] ?? 240}
                     label="Distance from Side Edge"
                     value={s.dockX}
                     min={0}
@@ -4774,6 +4779,14 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
       {index > 0 && (
         <PanelSectionRow>
           <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 8, paddingBottom: 10 }}>
+            {/* hovering it makes the dock breathe, like hovering the dock's own bar */}
+            <div
+              style={{ display: "inline-flex" }}
+              onMouseEnter={() => breatheDockSoon(`dock:${(s as ExtraDock).id}`)}
+              onMouseLeave={() => breatheDockSoon(null)}
+              onFocus={() => breatheDockSoon(`dock:${(s as ExtraDock).id}`)}
+              onBlur={() => breatheDockSoon(null)}
+            >
             <DialogButton
               onClick={() => {
                 if (!confirmRemove) {
@@ -4792,6 +4805,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </svg>
               {confirmRemove ? "Click Again to Remove" : "Remove This Dock"}
             </DialogButton>
+            </div>
           </div>
         </PanelSectionRow>
       )}
