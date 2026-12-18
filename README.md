@@ -8,7 +8,7 @@ Bazzite, tested on a Lenovo Legion Go.
 
 | Feature | What it does |
 |---|---|
-| **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. |
+| **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. Optionally every row on screen shows its arrows all the time; keyboard or controller navigation hides them until the mouse moves. |
 | **Middle-mouse drag** | Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still highlights a tile as normal. |
 | **Clock button** | The top-bar clock opens the Quick Access Menu (at the tab you last used). |
 | **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, switching audio output, Steam's screen reader and magnifier (experimental), shortcuts to parts of Steam, and your own key presses. New docks can start from a template (Media Control, Audio Settings, Steam Menu, QAM, Accessibility). Each dock can be a row or a column, any size, always visible or rolled out from a hover spot, with its own look and name. |

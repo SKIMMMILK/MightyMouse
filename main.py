@@ -77,10 +77,11 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-17a"
+BUILD = "2026-12-18a"
 
 DEFAULTS = {
     "arrows": True,
+    "arrowsAll": False,        # arrows on every scrollable row on screen, not only the hovered one
     "middleDrag": True,
     "autoOskWeb": True,
     "arrowShade": "dark",      # dark | light
@@ -96,18 +97,18 @@ DEFAULTS = {
     "qamButton": True,
     "dockOsk": True,
     "dockGhost": True,
-    "dockShade": "light",      # dark | light
+    "dockShade": "dark",       # dark | light
     "dockIntensity": 5,
     "dockMode": "always",      # always | hover
     "dockAnchor": "bottomLeft",  # topRight | topLeft | bottomRight | bottomLeft
-    "dockX": 240,
-    "dockY": 1,
+    "dockX": 120,
+    "dockY": 4,
     "rollDir": "down",         # down | up | left | right
     "rollDelay": 2500,
     "zoneW": 120,
     "zoneH": 40,
     "showZone": False,
-    "dockName": "",            # the first dock's name ("" = "Dock 1")
+    "dockName": "",            # the first dock's name ("" = "Main Dock")
     "dockVertical": False,     # buttons in a column
     "dockAlign": "start",      # column alignment: start | center | end
     "dockScale": 100,          # size of the dock's buttons in % (100 = normal)

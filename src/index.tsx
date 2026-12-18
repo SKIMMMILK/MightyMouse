@@ -37,7 +37,7 @@ import { createPortal } from "react-dom";
 import * as DeckyUI from "@decky/ui";
 import {
   FaArrowLeft, FaBell, FaBolt, FaCog, FaDownload, FaHome, FaImage, FaMusic, FaPlug, FaPowerOff,
-  FaHeadphones, FaQuestionCircle, FaSearchPlus, FaShoppingCart, FaSteam, FaThLarge, FaUniversalAccess, FaUserFriends,
+  FaQuestionCircle, FaSearchPlus, FaShoppingCart, FaSteam, FaThLarge, FaUniversalAccess, FaUserFriends,
 } from "react-icons/fa";
 
 // ---------- robustness ----------
@@ -136,7 +136,7 @@ const FALLBACK_ICONS: Record<string, FC<{ size?: number }>> = {
   home: FaHome, library: FaThLarge, store: FaShoppingCart, media: FaImage, downloads: FaDownload,
   chat: FaUserFriends, settings: FaCog, power: FaPowerOff, steammenu: FaSteam, back: FaArrowLeft,
   "q-notif": FaBell, "q-settings": FaCog, "q-perf": FaBolt, "q-music": FaMusic, "q-help": FaQuestionCircle,
-  "q-decky": FaPlug, screenreader: FaUniversalAccess, magnifier: FaSearchPlus, "audio-out": FaHeadphones,
+  "q-decky": FaPlug, screenreader: FaUniversalAccess, magnifier: FaSearchPlus,
 };
 const steamIcons = new Map<string, string>(); // shortcut id -> Steam's SVG markup
 const iconListeners = new Set<() => void>();
@@ -202,6 +202,7 @@ function scanSteamIcons(main: Window) {
 const DOCK_FN_GLYPHS: Record<string, string> = { "scroll-left": "‹", "scroll-right": "›", qam: "···", osk: "⌨" };
 const ShortcutIcon: FC<{ id: string }> = ({ id }) => {
   if (id === "q-mm") return <MightyIcon size={17} />;
+  if (id === "audio-out") return AUDIO_CYCLE_GLYPH;
   if (DOCK_FN_GLYPHS[id]) {
     const g = DOCK_FN_GLYPHS[id];
     return <span className={g.length === 1 && g !== "⌨" ? "ma-arrow" : undefined} style={{ fontSize: 20 }}>{g}</span>;
@@ -317,26 +318,92 @@ function steamFns(re: RegExp): FoundFn[] {
   return out;
 }
 let a11yLogged = false;
+// Matches names of anything to do with Steam's accessibility features (not "tts": "SetTSOEnable" matched it).
+const A11Y_RE = /screen.?reader|magnif|accessib|text.?to.?speech|narrat|high.?contrast|reduce.?motion|color.?filter|zoom/i;
+// Looks through Steam's stores (plain objects Steam keeps on window) for fields and functions whose names
+// match `re`, a few levels deep. Returns their paths, e.g. "settingsStore.m_ClientSettings.screen_reader".
+function deepFind(re: RegExp, roots: string[], maxDepth = 3): string[] {
+  const out: string[] = [];
+  const seen = new WeakSet<object>();
+  const w = window as unknown as Record<string, unknown>;
+  let budget = 6000;
+  const walk = (o: unknown, path: string, depth: number) => {
+    if (!o || typeof o !== "object" || seen.has(o as object) || --budget < 0) return;
+    if (o instanceof Node || o === window) return;
+    seen.add(o as object);
+    let keys: string[] = [];
+    try {
+      keys = Object.keys(o as object);
+      const proto = Object.getPrototypeOf(o);
+      if (proto && proto !== Object.prototype) keys = keys.concat(Object.getOwnPropertyNames(proto).filter((k) => k !== "constructor"));
+    } catch {
+      return;
+    }
+    for (const k of keys) {
+      let v: unknown;
+      try {
+        v = (o as Record<string, unknown>)[k];
+      } catch {
+        continue;
+      }
+      if (re.test(k)) out.push(`${path}.${k}${typeof v === "function" ? "()" : `=${typeof v === "object" ? "{…}" : String(v)}`}`);
+      if (depth < maxDepth && v && typeof v === "object") walk(v, `${path}.${k}`, depth + 1);
+    }
+  };
+  for (const r of roots) {
+    try {
+      walk(w[r], r, 0);
+    } catch {
+      /* ignore */
+    }
+  }
+  return out.slice(0, 80);
+}
 function logA11yOnce() {
   if (a11yLogged) return;
   a11yLogged = true;
   try {
-    const re = /screen.?reader|magnif|zoom|accessib|tts|speech|orca/i;
-    const fns = steamFns(re).map((x) => x.path);
+    const fns = steamFns(A11Y_RE).map((x) => x.path);
+    const sc = (window as unknown as { SteamClient?: Record<string, Record<string, unknown>> }).SteamClient ?? {};
+    const list = (ns: string) => Object.keys(sc[ns] ?? {}).filter((k) => typeof sc[ns][k] === "function").join(",");
     const w = window as unknown as Record<string, unknown>;
     const stores = Object.keys(w).filter((k) => /store$/i.test(k));
-    const inStores = stores.flatMap((k) => {
-      try {
-        return Object.keys((w[k] as object) ?? {}).filter((x) => re.test(x)).map((x) => `${k}.${x}`);
-      } catch {
-        return [];
-      }
-    });
-    logDebug(`a11y: SteamClient functions: ${fns.join(", ") || "none"}; stores: ${stores.join(", ") || "none"}; ` +
-      `store fields: ${inStores.join(", ") || "none"}`).catch(() => {});
+    const ss = w.settingsStore as object | undefined;
+    const ssMethods = ss ? Object.getOwnPropertyNames(Object.getPrototypeOf(ss) ?? {}).join(",") : "none";
+    logDebug(`a11y: SteamClient matches: ${fns.join(", ") || "none"}`).catch(() => {});
+    logDebug(`a11y: SteamClient.Settings: ${list("Settings") || "none"}`).catch(() => {});
+    logDebug(`a11y: SteamClient.System: ${list("System") || "none"}`).catch(() => {});
+    logDebug(`a11y: settingsStore methods: ${ssMethods}`).catch(() => {});
+    logDebug(`a11y: store fields: ${deepFind(A11Y_RE, stores).join(" | ") || "none"}`).catch(() => {});
   } catch (e) {
     logDebug(`a11y: lookup failed: ${String(e)}`).catch(() => {});
   }
+}
+// Steam's Accessibility settings are client settings kept in settingsStore. If a screen-reader field and a
+// "set setting" function are found there, the field is flipped the way the settings page would flip it.
+async function settingsStoreToggle(keyRe: RegExp, name: string): Promise<boolean> {
+  const ss = (window as unknown as { settingsStore?: Record<string, unknown> }).settingsStore;
+  if (!ss) return false;
+  const holders: [Record<string, unknown>, string][] = [];
+  for (const k of Object.keys(ss)) {
+    const v = ss[k];
+    if (v && typeof v === "object" && !Array.isArray(v)) holders.push([v as Record<string, unknown>, k]);
+  }
+  for (const [obj, holder] of holders) {
+    const key = Object.keys(obj).find((k) => keyRe.test(k) && typeof obj[k] === "boolean");
+    if (!key) continue;
+    const proto = Object.getPrototypeOf(ss) ?? {};
+    const setName = Object.getOwnPropertyNames(proto).find((m) => /^Set(Client)?Setting$/i.test(m));
+    if (!setName) {
+      logDebug(`a11y: ${name}: found ${holder}.${key} but no setter`).catch(() => {});
+      return false;
+    }
+    const next = !obj[key];
+    await (ss[setName] as (k: string, v: boolean) => unknown).call(ss, key, next);
+    logDebug(`a11y: ${name} via settingsStore.${setName}("${key}", ${next})`).catch(() => {});
+    return true;
+  }
+  return false;
 }
 // Calls Steam's on/off function for a feature: a Toggle function if Steam has one, else its Set
 // function with the opposite of what its Get function (or the last press) says. False if none exists.
@@ -371,6 +438,7 @@ async function toggleScreenReader() {
     const ok = await steamSwitch("screen reader", /^Toggle\w*ScreenReader$/i, /^Set\w*ScreenReader(Enabled|On|Active)$/i,
       /^(Get|Is)\w*ScreenReader(Enabled|On|Active)?$/i);
     if (ok) return;
+    if (await settingsStoreToggle(/screen_?reader(_?enabled)?$/i, "screen reader")) return;
   } catch (e) {
     logDebug(`a11y: screen reader failed: ${String(e)}`).catch(() => {});
   }
@@ -419,6 +487,7 @@ type ChordAction = "menu" | "qam" | "esc" | "custom" | "empty";
 // DEFAULTS in main.py (the backend only keeps keys it knows about).
 type Settings = {
   arrows: boolean; // hover arrows on game rows
+  arrowsAll: boolean; // arrows on every scrollable row on screen, not only the hovered one
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
   autoOskWeb: boolean; // the click-a-text-field keyboard also works in Steam's web browser
   dockEnabled: boolean; // master switch for the whole dock
@@ -463,6 +532,7 @@ type Settings = {
 // Default values, used until the backend answers and for any key a saved file lacks.
 const DEFAULTS: Settings = {
   arrows: true,
+  arrowsAll: false,
   middleDrag: true,
   autoOskWeb: true,
   arrowShade: "dark",
@@ -478,12 +548,12 @@ const DEFAULTS: Settings = {
   qamButton: true,
   dockOsk: true,
   dockGhost: true,
-  dockShade: "light",
+  dockShade: "dark",
   dockIntensity: 5,
   dockMode: "always",
   dockAnchor: "bottomLeft",
-  dockX: 240, // clear of Steam's left-hand menu (see STEAM_MENU_CLEARANCE)
-  dockY: 1,
+  dockX: 120, // the dock slides right while Steam's left-hand menu is open (see menuShift)
+  dockY: 4,
   rollDir: "down",
   rollDelay: 2500,
   zoneW: 120,
@@ -567,7 +637,6 @@ function newDock(n: number): ExtraDock {
 // A button is a shortcut id (see SHORTCUTS) or a list of keys (see PRESETS).
 type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[] };
 const DOCK_TEMPLATES: DockTemplate[] = [
-  { title: "Blank Dock", name: "", note: "Starts empty, for your own buttons", buttons: [] },
   {
     title: "Media Control", name: "Media Control", note: "Previous Track, Play / Pause, Next Track",
     buttons: [["PREVIOUSSONG"], ["PLAYPAUSE"], ["NEXTSONG"]],
@@ -590,6 +659,7 @@ const DOCK_TEMPLATES: DockTemplate[] = [
     note: "Screen Reader, On-Screen Keyboard, Magnifier, Steam Menu, Quick Access, Back",
     buttons: ["screenreader", "osk", "magnifier", "steammenu", "qam", "back"],
   },
+  { title: "Custom", name: "", note: "Starts empty, for your own buttons (named Dock 2, 3 or 4)", buttons: [] },
 ];
 // Adds a dock made from a template, with its settings opened straight away.
 function addDock(t: DockTemplate) {
@@ -701,7 +771,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-17a";
+const BUILD = "2026-12-18a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -1813,6 +1883,57 @@ function rememberedArt(row: HTMLElement, rr: DOMRect, fresh: [number, number] | 
   return fresh;
 }
 
+// Where a row's two arrows go: the vertical band of each (cut short where something covers the row)
+// and the x of each. Used for the hovered row and, with "Arrows on All Rows Always Visible", for every
+// other row on screen, so both get exactly the same arrows.
+type RowBase = { top: number; bottom: number; art: [number, number] | null };
+function arrowPlacement(doc: Document, win: Window, t: HTMLElement, sr: DOMRect, base: RowBase, own: HTMLElement | null) {
+  const W = win.innerWidth;
+  const H = win.innerHeight;
+  // Height and position come from the box art (stable while tiles bounce and captions pop up
+  // under them); a row without pictures uses its whole box
+  const vTop = Math.max(base.art ? base.top + base.art[0] : base.top, 0);
+  const vBot = Math.min(base.art ? base.top + base.art[1] : base.bottom, H);
+  // Settings: "Fixed Button Size" gives every row the same arrow; the Game Row sliders move and
+  // resize the arrows on rows that follow box art (the main game row).
+  const game = !!base.art && gameRows.has(t);
+  let h = Math.min(Math.max((vBot - vTop) * ARROW_FIT, ARROW_MIN_H), ARROW_MAX_H);
+  if (current.arrowFixed) h = ARROW_FIXED_H;
+  else if (game) h = Math.max(40, (h * current.gameArrowHeight) / 100);
+  const c = (vTop + vBot) / 2 - (game ? current.gameArrowOffset : 0); // slider right (+) = up
+  const d0 = Math.max(c - h / 2, 0);
+  const d1 = Math.min(c + h / 2, H);
+  const gap = current.arrowFlush ? 0 : 6;
+  const edgeL = Math.max(sr.left, 0);
+  const edgeR = Math.min(sr.right, W);
+  // Flush setting: a row that stops a little short of the screen edge (most rows other than the
+  // main game row sit inside some margin) still gets its arrow against the screen edge, as a tab.
+  const snap = W * 0.25;
+  const lx = current.arrowFlush && edgeL <= snap ? 0 : edgeL + gap;
+  const rx = current.arrowFlush && W - edgeR <= snap ? W - ARROW_W : edgeR - gap - ARROW_W;
+  // Check what covers the row a little way *inside* the row (the very edge can be padding that
+  // belongs to another element), measured from the row's own edge, not from the arrow, which may
+  // sit outside the row.
+  const l = d1 > d0 ? visibleBand(doc, t, own, edgeL + gap + ARROW_W + 40, d0, d1, H) : null;
+  const r = d1 > d0 ? visibleBand(doc, t, own, edgeR - gap - ARROW_W - 40, d0, d1, H) : null;
+  return { vw: W, l, r, lx, rx };
+}
+// Keeps an arrow where it was when the new band differs by less than 24 px (a hovered tile
+// overlapping the arrow), unless the row really moved.
+function steadyBand(cand: [number, number] | null, old: [number, number] | null, fresh: boolean) {
+  if (!cand || !old || fresh) return cand;
+  return Math.abs(cand[0] - old[0]) < 24 && Math.abs(cand[1] - old[1]) < 24 ? old : cand;
+}
+// A lasting number for each row element (the React key of its arrows, so an arrow is not redrawn
+// when its row changes from "shown because always visible" to "hovered" or back).
+const rowIds = new WeakMap<HTMLElement, number>();
+let nextRowId = 1;
+function rowKey(el: HTMLElement): number {
+  let k = rowIds.get(el);
+  if (!k) rowIds.set(el, (k = nextRowId++));
+  return k;
+}
+
 // Tuning log for the arrows' placement: one line per newly measured row, at most 30 per session.
 let arrowLogCount = 0;
 function logArrow(msg: string) {
@@ -1938,6 +2059,12 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   // When each arrow's direction ran out of content (null = still has content, 0 = was already at the end)
   const endSince = useRef<{ l: number | null; r: number | null }>({ l: null, r: null });
   const [view, setView] = useState<View | null>(null);
+  // "Arrows on All Rows Always Visible": the arrows of every other row on screen
+  const [extras, setExtras] = useState<{ el: HTMLElement; v: View }[]>([]);
+  // Keyboard or controller navigation hides all arrows until the mouse really moves again, so
+  // the arrows never sit over tiles that are being navigated without the mouse.
+  const [navHidden, setNavHidden] = useState(false);
+  const navHiddenRef = useRef(false);
 
   useSafeEffect(() => {
     const win = doc.defaultView;
@@ -1945,6 +2072,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       tRef.current = null;
       lastKey.current = "";
       setView(null);
+      setExtras([]);
       return undefined;
     }
     let raf = 0;
@@ -1952,6 +2080,143 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
 
     let lastMeasureAt = 0;
     let lastFindAt = 0;
+
+    // ---- "Arrows on All Rows Always Visible" ----
+    // Every other row on screen gets the same arrows the hovered row gets (same size and position
+    // rules, see arrowPlacement), kept up to date by the 300 ms timer and by scrolling. The hovered
+    // row itself is still handled by measure() below, exactly as without this setting.
+    type ExtraState = { top: number; bottom: number; art: [number, number] | null; artAt: number; left: number; view: View | null };
+    const extraState = new Map<HTMLElement, ExtraState>();
+    let rowList: HTMLElement[] = [];
+    let lastRowScan = 0;
+    let extrasKey = "";
+    // The rows on screen that would get arrows when hovered (looked for at most once a second).
+    const scanRows = (): HTMLElement[] => {
+      const H = win.innerHeight;
+      const found: HTMLElement[] = [];
+      for (const el of Array.from(doc.querySelectorAll<HTMLElement>("div"))) {
+        if (!isScroller(win, el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= H || el.closest("[data-ma-root]")) continue;
+        found.push(el);
+        if (found.length >= 12) break;
+      }
+      return found;
+    };
+    const updateExtras = () => {
+      const now = Date.now();
+      if (!current.arrowsAll || doc.visibilityState === "hidden" || now < suppressUntil.current) {
+        if (!current.arrowsAll) {
+          extraState.clear();
+          rowList = [];
+        }
+        if (extrasKey) {
+          extrasKey = "";
+          setExtras([]);
+        }
+        return;
+      }
+      if (now - lastRowScan > 1000) {
+        lastRowScan = now;
+        rowList = scanRows();
+      }
+      const vscroll = now - lastVScroll.current < 300;
+      const out: { el: HTMLElement; v: View }[] = [];
+      for (const el of rowList) {
+        if (el === tRef.current) continue;
+        if (!el.isConnected || !isShown(doc, el)) {
+          extraState.delete(el);
+          continue;
+        }
+        const sr = el.getBoundingClientRect();
+        const old = extraState.get(el);
+        const moved = !old || Math.abs(sr.top - old.top) > DEADBAND || Math.abs(sr.bottom - old.bottom) > DEADBAND;
+        // mid scroll animation Steam shuffles layers: keep the arrows where they were until it settles
+        const scrolling =
+          !!old && (Math.abs(el.scrollLeft - old.left) > 0.5 || (rowActivity.el === el && now < rowActivity.until));
+        let st: ExtraState;
+        if (!old || moved || vscroll) {
+          const reread = !old || (moved && !vscroll);
+          st = {
+            top: sr.top,
+            bottom: sr.bottom,
+            art: reread || !old ? rememberedArt(el, sr, artBand(win, el)) : old.art,
+            artAt: reread || !old ? now : old.artAt,
+            left: el.scrollLeft,
+            view: old?.view ?? null,
+          };
+          extraState.set(el, st);
+        } else {
+          st = old;
+          if (!st.art && now - st.artAt > 1000 && !scrolling) {
+            st.art = rememberedArt(el, sr, artBand(win, el));
+            st.artAt = now;
+            if (st.art) st.top = sr.top;
+          }
+        }
+        st.left = el.scrollLeft;
+        const lOn = el.scrollLeft > 4;
+        const rOn = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
+        let v: View;
+        if (scrolling && st.view && !moved && !vscroll) v = { ...st.view, lOn, rOn };
+        else {
+          const g = arrowPlacement(doc, win, el, sr, st, ref.current);
+          const fresh = moved || vscroll;
+          v = {
+            vw: g.vw,
+            l: steadyBand(g.l, st.view?.l ?? null, fresh),
+            r: steadyBand(g.r, st.view?.r ?? null, fresh),
+            lOn,
+            rOn,
+            lx: g.lx,
+            rx: g.rx,
+          };
+        }
+        st.view = v;
+        if (v.l || v.r) out.push({ el, v });
+      }
+      const key = JSON.stringify(out.map((o) => [rowKey(o.el), o.v]));
+      if (key !== extrasKey) {
+        extrasKey = key;
+        setExtras(out);
+      }
+    };
+    // The row the mouse leaves keeps its arrows exactly where they were (no jump, no fade).
+    const handOver = (el: HTMLElement | null) => {
+      if (!el || !current.arrowsAll || !rowV.current || !lastView.current) return;
+      extraState.set(el, { ...rowV.current, left: el.scrollLeft, view: lastView.current });
+    };
+
+    // ---- keyboard / controller navigation hides the arrows ----
+    let lastPointer = Date.now();
+    let lastXY = "";
+    let navLogs = 0;
+    const pointerActive = () => {
+      lastPointer = Date.now();
+      if (navHiddenRef.current) {
+        navHiddenRef.current = false;
+        setNavHidden(false);
+      }
+    };
+    const navHide = (why: string) => {
+      if (navHiddenRef.current) return;
+      navHiddenRef.current = true;
+      setNavHidden(true);
+      if (navLogs++ < 5) logDebug(`arrows hidden by ${why} navigation`).catch(() => {});
+    };
+    const onKeyNav = (e: KeyboardEvent) => {
+      if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) navHide("keyboard");
+    };
+    const onPadNav = () => navHide("controller"); // Steam's own gamepad button events
+    const onFocusNav = (e: FocusEvent) => {
+      // Focus moving from one element to another without the mouse having done anything for a second:
+      // keyboard or controller. (A page that has just opened focuses its first tile with nothing focused
+      // before it, which does not count.)
+      const from = e.relatedTarget as Node | null;
+      if (!from || !from.isConnected || from === doc.body) return;
+      if (Date.now() - lastPointer < 1000 || ref.current?.contains(e.target as Node)) return;
+      navHide("focus");
+    };
     const measure = () => {
       const t = tRef.current;
       if (!t) return;
@@ -2048,56 +2313,33 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
             `rowX=${Math.round(sr.left)}..${Math.round(sr.right)} W=${W}`
         );
       }
-      const vTop = Math.max(base.art ? base.top + base.art[0] : base.top, 0);
-      const vBot = Math.min(base.art ? base.top + base.art[1] : base.bottom, H);
-      // Settings: "Fixed Button Size" gives every row the same arrow; the Game Row sliders move and
-      // resize the arrows on rows that follow box art (the main game row).
-      const game = !!base.art && gameRows.has(t);
-      let h = Math.min(Math.max((vBot - vTop) * ARROW_FIT, ARROW_MIN_H), ARROW_MAX_H);
-      if (current.arrowFixed) h = ARROW_FIXED_H;
-      else if (game) h = Math.max(40, (h * current.gameArrowHeight) / 100);
-      const c = (vTop + vBot) / 2 - (game ? current.gameArrowOffset : 0); // slider right (+) = up
-      const d0 = Math.max(c - h / 2, 0);
-      const d1 = Math.min(c + h / 2, H);
-      const gap = current.arrowFlush ? 0 : 6;
-      const edgeL = Math.max(sr.left, 0);
-      const edgeR = Math.min(sr.right, W);
-      // Flush setting: a row that stops a little short of the screen edge (most rows other than the
-      // main game row sit inside some margin) still gets its arrow against the screen edge, as a tab.
-      const snap = W * 0.25;
-      const lx = current.arrowFlush && edgeL <= snap ? 0 : edgeL + gap;
-      const rx = current.arrowFlush && W - edgeR <= snap ? W - ARROW_W : edgeR - gap - ARROW_W;
-      // Check what covers the row a little way *inside* the row (the very edge can be padding that
-      // belongs to another element), and ignore small changes (a hovered tile overlapping an arrow).
-      const smooth = (cand: [number, number] | null, old: [number, number] | null) => {
-        if (!cand || !old || vscroll || moved || artChanged) return cand;
-        return Math.abs(cand[0] - old[0]) < 24 && Math.abs(cand[1] - old[1]) < 24 ? old : cand;
-      };
-      // (measured from the row's own edge, not from the arrow, which may sit outside the row)
-      const candL = d1 > d0 ? visibleBand(doc, t, ref.current, edgeL + gap + ARROW_W + 40, d0, d1, H) : null;
-      const candR = d1 > d0 ? visibleBand(doc, t, ref.current, edgeR - gap - ARROW_W - 40, d0, d1, H) : null;
+      const g = arrowPlacement(doc, win, t, sr, base, ref.current);
+      const fresh = vscroll || moved || artChanged;
       commit({
-        vw: W,
-        l: smooth(candL, prev ? prev.l : null),
-        r: smooth(candR, prev ? prev.r : null),
+        vw: g.vw,
+        l: steadyBand(g.l, prev ? prev.l : null, fresh),
+        r: steadyBand(g.r, prev ? prev.r : null, fresh),
         lOn: showL,
         rOn: showR,
-        lx,
-        rx,
+        lx: g.lx,
+        rx: g.rx,
       });
     };
     const clear = () => {
+      handOver(tRef.current);
       tRef.current = null;
       lastKey.current = "";
       lastView.current = null;
       rowV.current = null;
       lastArtKey.current = "";
       setView(null);
+      updateExtras();
     };
     const adopt = (el: HTMLElement) => {
       if (Date.now() < suppressUntil.current) return; // a page is opening: stay hidden
       const same = tRef.current === el;
       if (!same) {
+        handOver(tRef.current);
         lastView.current = null;
         rowV.current = null;
         lastArtKey.current = "";
@@ -2109,12 +2351,21 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
           l: el.scrollLeft > 4 ? null : 0,
           r: el.scrollLeft < el.scrollWidth - el.clientWidth - 4 ? null : 0,
         };
+        // A row that already shows its arrows (always visible): take them over as they are, with
+        // no settling pause, so they do not blink when the mouse arrives.
+        const ex = extraState.get(el);
+        if (current.arrowsAll && ex?.view) {
+          lastView.current = ex.view;
+          rowV.current = { top: ex.top, bottom: ex.bottom, art: ex.art, artAt: ex.artAt };
+          settle.current.adoptAt = 0;
+        }
       }
       tRef.current = el;
       lastScroller = el;
       // measure() reads layout and probes the page several times; if this row was measured a
       // moment ago (the mouse is just wandering over the same row) there is nothing new to learn.
       if (!same || Date.now() - lastMeasureAt > 120) measure();
+      if (!same) updateExtras();
     };
     // Finds the row under a point, looking *through* our own arrows.
     const findAt = (x: number, y: number): HTMLElement | null => {
@@ -2149,6 +2400,13 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
 
     const onMove = (e: MouseEvent) => {
+      // Chromium also sends a mouse move when the page scrolls under a still mouse: only a real
+      // change of position counts as the mouse being used
+      const xy = `${e.screenX},${e.screenY}`;
+      if (xy !== lastXY) {
+        lastXY = xy;
+        pointerActive();
+      }
       ptr.current = { x: e.clientX, y: e.clientY };
       // The pointer is on one of our own arrows: that counts as being on the row. (A flush arrow can
       // sit outside the row's box, at the screen edge; looking through it to the page behind would
@@ -2178,15 +2436,18 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
     // Any scroll (page or row) re-clips the arrows straight away.
     const onScroll = (e: Event) => {
-      if (e.target !== tRef.current) lastVScroll.current = Date.now(); // the page scrolled, not the row
-      if (raf2 || !tRef.current) return;
+      // the page scrolled, not a row
+      if (e.target !== tRef.current && !extraState.has(e.target as HTMLElement)) lastVScroll.current = Date.now();
+      if (raf2 || (!tRef.current && !current.arrowsAll)) return;
       raf2 = win.requestAnimationFrame(() => {
         raf2 = 0;
         measure();
+        updateExtras();
       });
     };
     // Keeps arrows glued to the row, and drops them when the page changes.
     const timer = win.setInterval(() => {
+      updateExtras();
       const t = tRef.current;
       if (!t) return;
       const grace = Date.now() < Math.max(graceUntil.current, rowActivity.until);
@@ -2204,6 +2465,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
     // Clicking anything but our arrows (e.g. a game, which opens its page) hides them at once
     const onDown = (e: MouseEvent) => {
+      pointerActive();
       if (e.button !== 0) return; // only a normal click can open a page; middle / right presses (drags) keep the arrows
       if (ref.current?.contains(e.target as Node)) return;
       suppressUntil.current = Date.now() + 900;
@@ -2212,6 +2474,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
 
     // Shift + wheel (or a sideways wheel) scrolls the row too: same focus-ring clean-up
     const onWheel = (e: WheelEvent) => {
+      pointerActive();
       if (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       const t = tRef.current;
       const a = doc.activeElement as HTMLElement | null;
@@ -2244,7 +2507,13 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     doc.addEventListener("scroll", onScroll, true);
     doc.documentElement.addEventListener("mouseleave", onLeave);
     doc.addEventListener("visibilitychange", onVis);
+    doc.addEventListener("keydown", onKeyNav, true);
+    doc.addEventListener("vgp_onbuttondown", onPadNav, true);
+    doc.addEventListener("focusin", onFocusNav, true);
     return () => {
+      doc.removeEventListener("keydown", onKeyNav, true);
+      doc.removeEventListener("vgp_onbuttondown", onPadNav, true);
+      doc.removeEventListener("focusin", onFocusNav, true);
       doc.removeEventListener("mousemove", onMove);
       doc.removeEventListener("mousemove", onEnter);
       doc.removeEventListener("mousedown", onDown, true);
@@ -2264,8 +2533,9 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   // frame, the same way a flicked middle-drag coasts (snapping and smooth scrolling switched off
   // meanwhile, put back afterwards).
   const holdRef = useRef<{ raf: number; release: boolean } | null>(null);
-  const hold = (dir: -1 | 1) => {
-    const t = tRef.current;
+  const hold = (dir: -1 | 1, row?: HTMLElement) => {
+    const t = row ?? tRef.current;
+    const hovered = t === tRef.current;
     const win = t?.ownerDocument.defaultView;
     if (!t || !win) return;
     haltMomentum();
@@ -2304,7 +2574,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       const max = t.scrollWidth - t.clientWidth;
       pos = Math.min(Math.max(pos + dir * v * dt, 0), max);
       t.scrollLeft = pos;
-      graceUntil.current = Date.now() + 1500;
+      if (hovered) graceUntil.current = Date.now() + 1500;
       markRowActive(t, 1500);
       const atEnd = dir < 0 ? pos <= 0 : pos >= max;
       if ((st.release && v <= 0) || atEnd) return end();
@@ -2313,11 +2583,12 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     st.raf = win.requestAnimationFrame(step);
   };
 
-  const press = (dir: -1 | 1) => {
-    graceUntil.current = Date.now() + 2000;
-    haltMomentum(); // a row still coasting from a drag would otherwise overwrite the arrow's scroll
-    const t = tRef.current;
+  const press = (dir: -1 | 1, row?: HTMLElement) => {
+    const t = row ?? tRef.current;
     if (!t) return;
+    if (t === tRef.current) graceUntil.current = Date.now() + 2000;
+    haltMomentum(); // a row still coasting from a drag would otherwise overwrite the arrow's scroll
+    lastScroller = t;
     markRowActive(t, 2000);
     // A keyboard / gamepad focus ring on a tile in this row would stay put while the row moves
     // away from under it, so let go of that focus first (as clicking empty space would).
@@ -2326,43 +2597,43 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     scrollEl(t, dir);
   };
 
+  // Every arrow is keyed by its row, so a row's arrows stay the same buttons (no redraw, no blink)
+  // when the row changes between hovered and always-visible.
+  const arrowEls: ReactNode[] = [];
+  const addArrows = (el: HTMLElement, v: View, row?: HTMLElement) => {
+    const k = rowKey(el);
+    for (const side of ["l", "r"] as const) {
+      const band = v[side];
+      if (!band) continue;
+      const dir = side === "l" ? -1 : 1;
+      arrowEls.push(
+        <FadeArrow
+          key={`${k}${side}`}
+          side={side}
+          left={side === "l" ? v.lx : v.rx}
+          vw={v.vw}
+          band={band}
+          on={(side === "l" ? v.lOn : v.rOn) && !navHidden}
+          shade={s.arrowShade}
+          intensity={s.arrowIntensity}
+          flat={s.arrowFlush}
+          onPress={() => press(dir, row)}
+          onHold={() => hold(dir, row)}
+        />
+      );
+    }
+  };
+  if (s.arrows) {
+    for (const x of extras) if (x.el !== tRef.current) addArrows(x.el, x.v, x.el);
+    if (view && tRef.current) addArrows(tRef.current, view);
+  }
+
   return (
     <div
       ref={ref}
       style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 2147483646 }}
     >
-      {s.arrows && view && tRef.current && (
-        <>
-          {view.l && (
-            <FadeArrow
-              side="l"
-              left={view.lx}
-              vw={view.vw}
-              band={view.l}
-              on={view.lOn}
-              shade={s.arrowShade}
-              intensity={s.arrowIntensity}
-              flat={s.arrowFlush}
-              onPress={() => press(-1)}
-              onHold={() => hold(-1)}
-            />
-          )}
-          {view.r && (
-            <FadeArrow
-              side="r"
-              left={view.rx}
-              vw={view.vw}
-              band={view.r}
-              on={view.rOn}
-              shade={s.arrowShade}
-              intensity={s.arrowIntensity}
-              flat={s.arrowFlush}
-              onPress={() => press(1)}
-              onHold={() => hold(1)}
-            />
-          )}
-        </>
-      )}
+      {arrowEls}
     </div>
   );
 };
@@ -2520,6 +2791,22 @@ const sun = (cx: number, r: number, ray: number) => (
       return <line key={a} x1={cx + r1 * Math.cos(rad)} y1={12 + r1 * Math.sin(rad)} x2={cx + r2 * Math.cos(rad)} y2={12 + r2 * Math.sin(rad)} />;
     })}
   </>
+);
+// Cycle Audio Source: headphones (bottom left) and a speaker (top right), with one arrow curving over
+// the top left from the headphones to the speaker and one under the bottom right back again.
+const AUDIO_CYCLE_GLYPH = (
+  <svg width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", margin: "auto" }}>
+    <path d="M16.5 5h3.5l5-4v14l-5-4h-3.5z" fill="currentColor" stroke="none" />
+    <path d="M28 5.2a4.2 4.2 0 0 1 0 5.6" strokeWidth="2" />
+    <path d="M5.5 16.5C3 10 6.5 4.5 13 4.5" />
+    <path d="M10.4 1.9L13 4.5L10.4 7.1" />
+    <path d="M25.5 17C28.5 23 25 27.5 20 27.5" />
+    <path d="M22.6 24.9L20 27.5L22.6 30.1" />
+    <path d="M4.5 27v-3.5a5.5 5.5 0 0 1 11 0V27" />
+    <rect x="2.6" y="23.5" width="4.2" height="6.5" rx="1.4" fill="currentColor" stroke="none" />
+    <rect x="13.2" y="23.5" width="4.2" height="6.5" rx="1.4" fill="currentColor" stroke="none" />
+  </svg>
 );
 const KEY_GLYPHS: Record<string, ReactNode> = {
   VOLUMEUP: glyph(<>{speaker}<path d="M16 9a4 4 0 0 1 0 6" /><path d="M18.5 6.5a8 8 0 0 1 0 11" /></>),
@@ -3795,8 +4082,12 @@ const KeyRow: FC<{
           label="Action"
           rgOptions={[
             { data: "custom", label: "Custom Keys (Listen)…" },
-            ...PRESETS.map((p) => ({ data: p.id, label: p.label })),
-            ...SHORTCUTS.map((x) => ({ data: `sc:${x.id}`, label: x.option })),
+            ...PRESETS.flatMap((p) => [
+              { data: p.id, label: p.label },
+              // the audio output switch sits with the media keys
+              ...(p.id === "prev" ? [{ data: "sc:audio-out", label: "Cycle Audio Source" }] : []),
+            ]),
+            ...SHORTCUTS.filter((x) => x.id !== "audio-out").map((x) => ({ data: `sc:${x.id}`, label: x.option })),
           ]}
           selectedOption={presetId}
           onChange={(o) => {
@@ -3857,13 +4148,21 @@ const KeyRow: FC<{
 // A collapsible group that slides open (content is removed from the tree when closed,
 // so gamepad focus can't land on hidden rows).
 // Which collapsible groups are open. Kept for the session (until Big Picture / the plugin restarts),
-// so leaving the panel and coming back finds every group as it was left; every group starts closed
-// after a restart.
+// so leaving the panel and coming back finds every group as it was left. After a restart the main
+// sections (the ones with a header bar) start open and every subsection starts closed.
 const openGroups = new Set<string>();
+const seenHeaders = new Set<string>(); // main sections already shown once this session
 const Collapsible: FC<{ title: string; id?: string; header?: boolean; children?: ReactNode }> = ({ title, id, header, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
-  const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
+  const [wasOpen] = useState(() => {
+    // a main section seen for the first time this session starts open
+    if (header && !seenHeaders.has(key)) {
+      seenHeaders.add(key);
+      openGroups.add(key);
+    }
+    return openGroups.has(key); // kept until Steam / the plugin restarts
+  });
   const [open, setOpenState] = useState(wasOpen);
   const [mounted, setMounted] = useState(wasOpen);
   const [shown, setShown] = useState(wasOpen);
@@ -4038,7 +4337,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </>
             )}
 
-            <Collapsible title="Appearance, Location and Customization" id={`${idp}look`}>
+            <Collapsible title="Dock Appearance, Location and Customization" id={`${idp}look`}>
               <PanelSectionRow>
                 <TextField
                   label="Rename Dock"
@@ -4046,184 +4345,187 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   onChange={(e) => upd({ dockName: e.target.value.slice(0, 24) })}
                 />
               </PanelSectionRow>
-              <PanelSectionRow>
-                <BelowDropdown
-                  label="Dock Visibility"
-                  rgOptions={[
-                    { data: "always", label: "Always Visible" },
-                    { data: "hover", label: "Roll Out When Hovering a Spot" },
-                  ]}
-                  selectedOption={s.dockMode}
-                  onChange={(o) => upd({ dockMode: o.data })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <BelowDropdown
-                  label={hover ? "Hover Spot Corner" : "Dock Corner"}
-                  rgOptions={[
-                    { data: "topRight", label: "Top Right" },
-                    { data: "topLeft", label: "Top Left" },
-                    { data: "bottomRight", label: "Bottom Right" },
-                    { data: "bottomLeft", label: "Bottom Left" },
-                  ]}
-                  selectedOption={s.dockAnchor}
-                  onChange={(o) => upd({ dockAnchor: o.data })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <SliderField
-                  label="Distance from Side Edge"
-                  value={s.dockX}
-                  min={0}
-                  max={1000}
-                  step={5}
-                  showValue
-                  onChange={(v) => upd({ dockX: v })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <SliderField
-                  label="Distance from Top/Bottom Edge"
-                  value={s.dockY}
-                  min={0}
-                  max={200}
-                  step={1}
-                  showValue
-                  onChange={(v) => upd({ dockY: v })}
-                />
-              </PanelSectionRow>
-
-              <PanelSectionRow>
-                <BelowDropdown
-                  label="Button Layout"
-                  rgOptions={[
-                    { data: "row", label: "Horizontal Row" },
-                    { data: "column", label: "Vertical Column" },
-                  ]}
-                  selectedOption={s.dockVertical ? "column" : "row"}
-                  onChange={(o) => upd({ dockVertical: o.data === "column" })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <SliderField
-                  label="Dock Size (%)"
-                  description="Grows away from the dock's corner. Snaps back to 100% (the normal size) when close."
-                  value={s.dockScale}
-                  min={50}
-                  max={200}
-                  step={5}
-                  showValue
-                  {...({
-                    notchCount: 7,
-                    notchTicksVisible: true,
-                    notchLabels: [{ notchIndex: 2, label: "Default", value: 100 }],
-                    resetValue: 100,
-                  } as {})}
-                  onChange={(v) => upd({ dockScale: Math.abs(v - 100) <= 7 ? 100 : v })}
-                />
-              </PanelSectionRow>
-              {s.dockVertical && (
+              <Collapsible title="Dock Location" id={`${idp}loc`}>
                 <PanelSectionRow>
                   <BelowDropdown
-                    label="Button Alignment"
+                    label={hover ? "Hover Spot Corner" : "Dock Corner"}
                     rgOptions={[
-                      { data: "start", label: "Left" },
-                      { data: "center", label: "Center" },
-                      { data: "end", label: "Right" },
+                      { data: "topRight", label: "Top Right" },
+                      { data: "topLeft", label: "Top Left" },
+                      { data: "bottomRight", label: "Bottom Right" },
+                      { data: "bottomLeft", label: "Bottom Left" },
                     ]}
-                    selectedOption={s.dockAlign}
-                    onChange={(o) => upd({ dockAlign: o.data })}
+                    selectedOption={s.dockAnchor}
+                    onChange={(o) => upd({ dockAnchor: o.data })}
                   />
                 </PanelSectionRow>
-              )}
-              {hover && (
-                <>
+                <PanelSectionRow>
+                  <SliderField
+                    label="Distance from Side Edge"
+                    value={s.dockX}
+                    min={0}
+                    max={1000}
+                    step={5}
+                    showValue
+                    onChange={(v) => upd({ dockX: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <SliderField
+                    label="Distance from Top/Bottom Edge"
+                    value={s.dockY}
+                    min={0}
+                    max={200}
+                    step={1}
+                    showValue
+                    onChange={(v) => upd({ dockY: v })}
+                  />
+                </PanelSectionRow>
+              </Collapsible>
+              <Collapsible title="Dock Appearance" id={`${idp}app`}>
+                <PanelSectionRow>
+                  <BelowDropdown
+                    label="Dock Visibility"
+                    rgOptions={[
+                      { data: "always", label: "Always Visible" },
+                      { data: "hover", label: "Roll Out When Hovering a Spot" },
+                    ]}
+                    selectedOption={s.dockMode}
+                    onChange={(o) => upd({ dockMode: o.data })}
+                  />
+                </PanelSectionRow>
+                {hover && (
+                  <>
+                    <PanelSectionRow>
+                      <BelowDropdown
+                        label="Roll Out Direction"
+                        rgOptions={[
+                          { data: "down", label: "Down" },
+                          { data: "up", label: "Up" },
+                          { data: "left", label: "Left" },
+                          { data: "right", label: "Right" },
+                        ]}
+                        selectedOption={s.rollDir}
+                        onChange={(o) => upd({ rollDir: o.data })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <SliderField
+                        label="Roll Back Up After (ms)"
+                        value={s.rollDelay}
+                        min={500}
+                        max={6000}
+                        step={250}
+                        showValue
+                        onChange={(v) => upd({ rollDelay: v })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <SliderField
+                        label="Hover Spot Width"
+                        value={s.zoneW}
+                        min={30}
+                        max={400}
+                        step={5}
+                        showValue
+                        onChange={(v) => upd({ zoneW: v })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <SliderField
+                        label="Hover Spot Height"
+                        value={s.zoneH}
+                        min={20}
+                        max={150}
+                        step={2}
+                        showValue
+                        onChange={(v) => upd({ zoneH: v })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <ToggleField
+                        label="Outline the Hover Spot"
+                        description="Dashed box, handy while positioning"
+                        checked={s.showZone}
+                        onChange={(v) => upd({ showZone: v })}
+                      />
+                    </PanelSectionRow>
+                  </>
+                )}
+                <PanelSectionRow>
+                  <BelowDropdown
+                    label="Button Layout"
+                    rgOptions={[
+                      { data: "row", label: "Horizontal Row" },
+                      { data: "column", label: "Vertical Column" },
+                    ]}
+                    selectedOption={s.dockVertical ? "column" : "row"}
+                    onChange={(o) => upd({ dockVertical: o.data === "column" })}
+                  />
+                </PanelSectionRow>
+                {s.dockVertical && (
                   <PanelSectionRow>
                     <BelowDropdown
-                      label="Roll Out Direction"
+                      label="Button Alignment"
                       rgOptions={[
-                        { data: "down", label: "Down" },
-                        { data: "up", label: "Up" },
-                        { data: "left", label: "Left" },
-                        { data: "right", label: "Right" },
+                        { data: "start", label: "Left" },
+                        { data: "center", label: "Center" },
+                        { data: "end", label: "Right" },
                       ]}
-                      selectedOption={s.rollDir}
-                      onChange={(o) => upd({ rollDir: o.data })}
+                      selectedOption={s.dockAlign}
+                      onChange={(o) => upd({ dockAlign: o.data })}
                     />
                   </PanelSectionRow>
-                  <PanelSectionRow>
-                    <SliderField
-                      label="Roll Back Up After (ms)"
-                      value={s.rollDelay}
-                      min={500}
-                      max={6000}
-                      step={250}
-                      showValue
-                      onChange={(v) => upd({ rollDelay: v })}
-                    />
-                  </PanelSectionRow>
-                  <PanelSectionRow>
-                    <SliderField
-                      label="Hover Spot Width"
-                      value={s.zoneW}
-                      min={30}
-                      max={400}
-                      step={5}
-                      showValue
-                      onChange={(v) => upd({ zoneW: v })}
-                    />
-                  </PanelSectionRow>
-                  <PanelSectionRow>
-                    <SliderField
-                      label="Hover Spot Height"
-                      value={s.zoneH}
-                      min={20}
-                      max={150}
-                      step={2}
-                      showValue
-                      onChange={(v) => upd({ zoneH: v })}
-                    />
-                  </PanelSectionRow>
-                  <PanelSectionRow>
-                    <ToggleField
-                      label="Outline the Hover Spot"
-                      description="Dashed box, handy while positioning"
-                      checked={s.showZone}
-                      onChange={(v) => upd({ showZone: v })}
-                    />
-                  </PanelSectionRow>
-                </>
-              )}
-              <PanelSectionRow>
-                <BelowDropdown
-                  label="Button Tint"
-                  rgOptions={[
-                    { data: "dark", label: "Dark" },
-                    { data: "light", label: "Light" },
-                  ]}
-                  selectedOption={s.dockShade}
-                  onChange={(o) => upd({ dockShade: o.data })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <SliderField
-                  label="Button Tint Intensity"
-                  value={s.dockIntensity}
-                  min={0}
-                  max={100}
-                  step={5}
-                  showValue
-                  onChange={(v) => upd({ dockIntensity: v })}
-                />
-              </PanelSectionRow>
-              <PanelSectionRow>
-                <ToggleField
-                  label="Button Shape Only on Hover"
-                  description="Blends in with the bar until you point at it"
-                  checked={s.dockGhost}
-                  onChange={(v) => upd({ dockGhost: v })}
-                />
-              </PanelSectionRow>
+                )}
+                <PanelSectionRow>
+                  <SliderField
+                    label="Dock Size (%)"
+                    description="Grows away from the dock's corner. Snaps back to 100% (the normal size) when close."
+                    value={s.dockScale}
+                    min={50}
+                    max={200}
+                    step={5}
+                    showValue
+                    {...({
+                      notchCount: 7,
+                      notchTicksVisible: true,
+                      notchLabels: [{ notchIndex: 2, label: "Default", value: 100 }],
+                      resetValue: 100,
+                    } as {})}
+                    onChange={(v) => upd({ dockScale: Math.abs(v - 100) <= 7 ? 100 : v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <BelowDropdown
+                    label="Button Tint"
+                    rgOptions={[
+                      { data: "dark", label: "Dark" },
+                      { data: "light", label: "Light" },
+                    ]}
+                    selectedOption={s.dockShade}
+                    onChange={(o) => upd({ dockShade: o.data })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <SliderField
+                    label="Button Tint Intensity"
+                    value={s.dockIntensity}
+                    min={0}
+                    max={100}
+                    step={5}
+                    showValue
+                    onChange={(v) => upd({ dockIntensity: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <ToggleField
+                    label="Button Shape Only on Hover"
+                    description="Blends in with the bar until you point at it"
+                    checked={s.dockGhost}
+                    onChange={(v) => upd({ dockGhost: v })}
+                  />
+                </PanelSectionRow>
+              </Collapsible>
               <Collapsible title="Custom Buttons" id={`${idp}custom`}>
               {(frozenOrder
                 ? [...s.customButtons].sort((x, y) => {
@@ -4326,7 +4628,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
 const Content: FC = () => {
   useSafeEffect(() => () => setBreathe(null), []);
   const s = useSettings();
-  const [choosing, setChoosing] = useState(false); // "Add another Dock" is showing its templates
   const [logMsg, setLogMsg] = useState("");
   // Text fields inside the QAM live in their own window, so listen there too
   const qamAnchor = useRef<HTMLDivElement>(null);
@@ -4372,7 +4673,15 @@ const Content: FC = () => {
           />
         </PanelSectionRow>
         {s.arrows && (
-          <Collapsible title="Appearance, Location and Customization">
+          <Collapsible title="Arrow Appearance and Customization" id="nav-look">
+            <PanelSectionRow>
+              <ToggleField
+                label="Arrows on All Rows Always Visible"
+                description="Every row on screen that can have scroll arrow buttons will show even when not hovered over"
+                checked={s.arrowsAll}
+                onChange={(v) => update({ arrowsAll: v })}
+              />
+            </PanelSectionRow>
             <PanelSectionRow>
               <ToggleField
                 label="Arrows Flush with the Edge"
@@ -4460,7 +4769,7 @@ const Content: FC = () => {
           />
         </PanelSectionRow>
         {s.chordEnabled && (
-          <Collapsible title="Customization">
+          <Collapsible title="Chord Customization" id="chord-custom">
             <ChordRow
               label="Left + Right + Wheel Click"
               action={s.chordLmrAction}
@@ -4526,33 +4835,19 @@ const Content: FC = () => {
         {s.extraDocks.length < MAX_DOCKS - 1 && (
           <div style={{ paddingTop: 12 }}>
             <PanelSectionRow>
-              <ButtonItem layout="below" onClick={() => setChoosing(!choosing)}>
-                {choosing ? "Cancel" : "Add another Dock"}
-              </ButtonItem>
+              {/* Opens Steam's own pop-up list (like the Action list of a custom button); picking a
+                  template adds the dock. Re-created after each new dock so it shows its label again. */}
+              <BelowDropdown
+                key={`add-dock-${s.extraDocks.length}`}
+                rgOptions={DOCK_TEMPLATES.map((t, i) => ({ data: i, label: t.title }))}
+                selectedOption={-1}
+                {...({ strDefaultLabel: "Add another Dock", menuLabel: "Choose a Dock Template" } as {})}
+                onChange={(o) => {
+                  const t = DOCK_TEMPLATES[Number(o.data)];
+                  if (t) addDock(t);
+                }}
+              />
             </PanelSectionRow>
-            {choosing && (
-              <>
-                <PanelSectionRow>
-                  <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>
-                    Pick what the new dock starts with. Its buttons can be moved, changed or removed afterwards.
-                  </div>
-                </PanelSectionRow>
-                {DOCK_TEMPLATES.map((t) => (
-                  <PanelSectionRow key={t.title}>
-                    <ButtonItem
-                      layout="below"
-                      description={t.note}
-                      onClick={() => {
-                        setChoosing(false);
-                        addDock(t);
-                      }}
-                    >
-                      {t.title}
-                    </ButtonItem>
-                  </PanelSectionRow>
-                ))}
-              </>
-            )}
           </div>
         )}
       </Collapsible>
