@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18r"
+BUILD = "2026-12-18s"
 
 DEFAULTS = {
     "arrows": True,
@@ -105,7 +105,7 @@ DEFAULTS = {
     "dockX": 240,
     "dockY": 4,
     "rollDir": "down",         # down | up | left | right
-    "rollDelay": 2500,
+    "rollDelay": 1000,
     "zoneW": 120,
     "zoneH": 40,
     "showZone": False,
@@ -114,6 +114,11 @@ DEFAULTS = {
     "dockAlign": "start",      # column alignment: start | center | end
     "dockScale": 100,          # size of the dock's buttons in % (100 = normal)
     "dockGap": 0,              # extra space between the dock's buttons in px (0 = normal)
+    "dockBackdrop": False,     # capsule behind the buttons (rolled out or always visible)
+    "backdropShade": "dark",   # dark | light
+    "backdropTransparency": 8, # % (0 = solid)
+    "dockUniform": False,      # vertical column: all buttons as wide as the widest
+    "rollDelayMigrated": False,  # the old 2.5 s roll-back default became 1 s
     "arrowsMigrated": False,   # the old built-in scroll buttons were turned into custom buttons
     "extraDocks": [],          # docks 2-4, each with the dock options above and its own buttons
     "chordEnabled": True,
@@ -243,8 +248,21 @@ class Plugin:
             if saved.get("chord") == "off":
                 saved["chordEnabled"] = False
         self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
+        # the Main Dock, saved before the Dock Backdrop option: a roll-out dock always had its capsule
+        if "dockBackdrop" not in saved and saved.get("dockMode") == "hover":
+            self.settings["dockBackdrop"] = True
+            self.settings["backdropShade"] = saved.get("dockShade", "dark")
+        # the old roll-back default (2.5 s) becomes the new one (1 s), once; other values are kept
+        if not self.settings.get("rollDelayMigrated"):
+            if self.settings.get("rollDelay") == 2500:
+                self.settings["rollDelay"] = 1000
+            for d in self.settings.get("extraDocks") or []:
+                if isinstance(d, dict) and d.get("rollDelay") == 2500:
+                    d["rollDelay"] = 1000
+            self.settings["rollDelayMigrated"] = True
         # docks saved before a newer dock option existed get that option's default
         self.settings["extraDocks"] = self._clean_docks(self.settings.get("extraDocks", []))
+        self._save()  # keeps the one-time changes above
         # The first dock's built-in scroll buttons became ordinary custom buttons ("Scroll Row Left/Right"):
         # anyone who had them switched on (the default) gets them as the first two custom buttons, once.
         if not self.settings.get("arrowsMigrated"):
@@ -377,7 +395,8 @@ class Plugin:
     # The options every dock has (the first dock keeps them at the top level of the settings).
     DOCK_KEYS = ("dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity",
                  "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone",
-                 "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap")
+                 "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap",
+                 "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform")
 
     @classmethod
     def _clean_docks(cls, raw):
@@ -389,6 +408,10 @@ class Plugin:
             if not isinstance(d, dict):
                 continue
             dock = {"id": str(d.get("id", ""))[:16] or "dock"}
+            if "dockBackdrop" not in d and d.get("dockMode") == "hover":
+                # saved before the Dock Backdrop option: a roll-out dock always had its capsule,
+                # tinted like its buttons
+                d = {**d, "dockBackdrop": True, "backdropShade": d.get("dockShade", "dark")}
             for k in cls.DOCK_KEYS:
                 v, default = d.get(k), DEFAULTS[k]
                 if isinstance(default, bool):

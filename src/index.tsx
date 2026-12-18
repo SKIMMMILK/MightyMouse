@@ -428,6 +428,10 @@ type Settings = {
   dockAlign: DockAlign; // column only: buttons lined up on the left, centre or right
   dockScale: number; // size of this dock's buttons in % (100 = normal)
   dockGap: number; // "Button Gaps": extra space between this dock's buttons in px (0 = the normal gap)
+  dockBackdrop: boolean; // "Dock Backdrop": a capsule behind the buttons (rolled out or always visible)
+  backdropShade: "dark" | "light"; // "Backdrop Tint"
+  backdropTransparency: number; // "Backdrop Transparency" in % (0 = solid)
+  dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
   extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
   chordLmrAction: ChordAction; // what Left + Right + Wheel click does
   chordLmrKeys: string[]; // keys pressed when that action is "custom"
@@ -465,7 +469,7 @@ const DEFAULTS: Settings = {
   dockX: 240, // clear of Steam's left-hand menu
   dockY: 4,
   rollDir: "down",
-  rollDelay: 2500,
+  rollDelay: 1000,
   zoneW: 120,
   zoneH: 40,
   showZone: false,
@@ -474,6 +478,10 @@ const DEFAULTS: Settings = {
   dockAlign: "start",
   dockScale: 100,
   dockGap: 0,
+  dockBackdrop: false,
+  backdropShade: "dark",
+  backdropTransparency: 8,
+  dockUniform: false,
   extraDocks: [],
   chordEnabled: true,
   chordLmrAction: "menu",
@@ -506,7 +514,8 @@ const listeners = new Set<() => void>();
 const DOCK_KEYS = [
   "dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity", "dockMode",
   "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "customButtons",
-  "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap",
+  "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap", "dockBackdrop", "backdropShade",
+  "backdropTransparency", "dockUniform",
 ] as const;
 type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
 type ExtraDock = DockCfg & { id: string };
@@ -561,6 +570,7 @@ function newDock(): ExtraDock {
     dockMode: "always", dockAnchor: "topRight", dockX: NEW_DOCK_X, dockY: newDockY(), rollDir: "down",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
     customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100, dockGap: 0,
+    dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8, dockUniform: false,
   };
 }
 // "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge, named after
@@ -777,7 +787,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18r";
+const BUILD = "2026-12-18s";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -3211,16 +3221,43 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   if (s.dockOsk) widths.push(BTN_W);
   customs.forEach((b) => widths.push(customW(b)));
   const nBtn = widths.length;
+  // "All Buttons Uniform Width" (vertical column): every button shape as wide as the widest one
+  const uniformW = vertical && s.dockUniform && nBtn ? Math.max(...widths) : 0;
+  const btnW = (w: number) => (uniformW ? { width: uniformW } : w === BTN_W ? undefined : { width: w });
+  // "Dock Backdrop": the capsule behind the buttons, in its own tint and transparency
+  const bdA = Math.max(0, Math.min(1, 1 - s.backdropTransparency / 100));
+  const backdrop: CSSProperties = s.dockBackdrop
+    ? {
+        background: s.backdropShade === "light" ? `rgba(92,98,110,${bdA.toFixed(2)})` : `rgba(14,16,21,${bdA.toFixed(2)})`,
+        border: `1px solid rgba(255,255,255,${(0.14 * bdA).toFixed(3)})`,
+        boxShadow: `0 4px 14px rgba(0,0,0,${(0.45 * bdA).toFixed(3)})`,
+        borderRadius: vertical ? 18 : 999,
+      }
+    : {};
+  const padTop = vertical ? CAP_PAD_X : CAP_PAD_Y; // capsule padding above / below the buttons
+  const padSide = vertical ? CAP_PAD_Y : CAP_PAD_X; // and at the sides
 
   if (!hover) {
-    if (L.top) style.top = s.dockY;
-    else style.bottom = s.dockY;
-    if (L.right) style.right = s.dockX;
-    else style.left = s.dockX;
+    // with a backdrop the buttons stay exactly where they were: the capsule grows out around them
+    const dy = s.dockBackdrop ? padTop + 1 : 0; // + the capsule's 1 px border
+    const dx = s.dockBackdrop ? padSide + 1 : 0;
+    if (L.top) style.top = s.dockY - dy;
+    else style.bottom = s.dockY - dy;
+    if (L.right) style.right = s.dockX - dx;
+    else style.left = s.dockX - dx;
+    if (s.dockBackdrop) {
+      style = {
+        ...style,
+        ...backdrop,
+        boxSizing: "border-box",
+        padding: `${padTop}px ${padSide}px`,
+        alignItems: vertical ? cross : "center",
+      };
+    }
   } else {
     // A row (or column) inside a capsule, centred on the hover spot.
     const pw = vertical
-      ? Math.max(...widths) + CAP_PAD_Y * 2
+      ? (uniformW || Math.max(...widths)) + CAP_PAD_Y * 2
       : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2;
     const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2 : BTN_H + CAP_PAD_Y * 2;
     const cx = (L.zl + L.zr) / 2;
@@ -3240,10 +3277,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       height: ph,
       padding: vertical ? `${CAP_PAD_X}px ${CAP_PAD_Y}px` : `${CAP_PAD_Y}px ${CAP_PAD_X}px`,
       alignItems: vertical ? cross : "center",
-      borderRadius: vertical ? 18 : 999,
-      background: dark ? "rgba(14,16,21,0.92)" : "rgba(92,98,110,0.92)",
-      border: "1px solid rgba(255,255,255,0.14)",
-      boxShadow: "0 4px 14px rgba(0,0,0,0.45)",
+      ...backdrop,
       clipPath: open || shown ? "inset(0 0 0 0)" : closed[s.rollDir],
       opacity: open || shown ? 1 : 0,
       visibility: open || shown ? "visible" : "hidden",
@@ -3276,7 +3310,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     if (el) scrollEl(el, dir);
   };
   const noFocus = (e: { preventDefault: () => void }) => e.preventDefault();
-  const cls = [s.dockGhost ? "ma-ghost" : "", hover ? "ma-capsule" : ""].join(" ").trim();
+  // on a backdrop the buttons themselves are see-through (the capsule is their background)
+  const cls = [s.dockGhost ? "ma-ghost" : "", s.dockBackdrop ? "ma-capsule" : ""].join(" ").trim();
 
   return (
     <>
@@ -3297,13 +3332,13 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       )}
       <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} className={cls} style={style}>
         {s.dockArrows && (
-          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
+          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
             <span className="ma-arrow">‹</span>
           </button>
         )}
         {s.qamButton && (
           <button
-            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`}
+            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)}
             title="Quick Access Menu"
             onMouseDown={noFocus}
             onClick={(e) => toggleQam(e.currentTarget.ownerDocument)}
@@ -3312,13 +3347,13 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           </button>
         )}
         {s.dockArrows && (
-          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} title="Scroll right" onMouseDown={noFocus} onClick={() => go(1)}>
+          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)} title="Scroll right" onMouseDown={noFocus} onClick={() => go(1)}>
             <span className="ma-arrow">›</span>
           </button>
         )}
         {s.dockOsk && (
           <button
-            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`}
+            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)}
             title="On-Screen Keyboard"
             onMouseDown={noFocus}
             onClick={() => toggleOsk(doc)}
@@ -3330,7 +3365,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           <button
             key={b.id}
             className={`ma-btn ma-custom${breathing === b.id || wholeDock ? " ma-breathe" : ""}`}
-            style={{ width: customW(b) }}
+            style={btnW(customW(b)) ?? { width: customW(b) }}
             title={b.action ? customLabel(b) : comboLabel(b.keys)}
             onMouseDown={noFocus}
             onClick={() => {
@@ -4685,7 +4720,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               <Collapsible title="Dock Appearance" id={`${idp}app`} nested>
                 <PanelSectionRow>
                   <BelowDropdown
-                    label="Dock Visibility"
+                    label="Dock Rolls Out or Always On"
                     rgOptions={[
                       { data: "always", label: "Always Visible" },
                       { data: "hover", label: "Roll Out When Hovering a Spot" },
@@ -4777,10 +4812,20 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     />
                   </PanelSectionRow>
                 )}
+                {s.dockVertical && (
+                  <PanelSectionRow>
+                    <ToggleField
+                      label="All Buttons Uniform Width"
+                      description="Every button shape as wide as the widest one in this dock"
+                      checked={s.dockUniform}
+                      onChange={(v) => upd({ dockUniform: v })}
+                    />
+                  </PanelSectionRow>
+                )}
                 <PanelSectionRow>
                   <TickSlider
                     label="Dock Size (%)"
-                    description="Grows away from the dock's corner"
+                    description="Expands out from dock's corner"
                     value={s.dockScale}
                     min={50}
                     max={300}
@@ -4795,7 +4840,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   <TickSlider
                     tick={0}
                     label="Button Gaps"
-                    description="Adjusts distance between buttons on your dock"
+                    description="Adjust distance between dock buttons"
                     value={s.dockGap}
                     min={0}
                     max={40}
@@ -4834,6 +4879,41 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     onChange={(v) => upd({ dockGhost: v })}
                   />
                 </PanelSectionRow>
+                <PanelSectionRow>
+                  <ToggleField
+                    label="Dock Backdrop"
+                    description="A capsule behind the dock's buttons"
+                    checked={s.dockBackdrop}
+                    onChange={(v) => upd({ dockBackdrop: v })}
+                  />
+                </PanelSectionRow>
+                {s.dockBackdrop && (
+                  <>
+                    <PanelSectionRow>
+                      <BelowDropdown
+                        label="Backdrop Tint"
+                        rgOptions={[
+                          { data: "dark", label: "Dark" },
+                          { data: "light", label: "Light" },
+                        ]}
+                        selectedOption={s.backdropShade}
+                        onChange={(o) => upd({ backdropShade: o.data })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <TickSlider
+                        tick={8}
+                        label="Backdrop Transparency"
+                        value={s.backdropTransparency}
+                        min={0}
+                        max={100}
+                        step={1}
+                        showValue
+                        onChange={(v) => upd({ backdropTransparency: v })}
+                      />
+                    </PanelSectionRow>
+                  </>
+                )}
               </Collapsible>
               <Collapsible title="Custom Buttons" id={`${idp}custom`} nested>
               {(frozenOrder
