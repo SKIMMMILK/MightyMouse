@@ -77,7 +77,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-18t"
+BUILD = "2026-12-18u"
 
 DEFAULTS = {
     "arrows": True,
@@ -118,6 +118,7 @@ DEFAULTS = {
     "backdropShade": "dark",   # dark | light
     "backdropTransparency": 8, # % (0 = solid)
     "dockUniform": False,      # vertical column: all buttons as wide as the widest
+    "dockStroke": False,       # outline round each button, in the icons' colour
     "rollDelayMigrated": False,  # the old 2.5 s roll-back default became 1 s
     "arrowsMigrated": False,   # the old built-in scroll buttons were turned into custom buttons
     "extraDocks": [],          # docks 2-4, each with the dock options above and its own buttons
@@ -396,7 +397,7 @@ class Plugin:
     DOCK_KEYS = ("dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity",
                  "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone",
                  "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap",
-                 "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform")
+                 "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform", "dockStroke")
 
     @classmethod
     def _clean_docks(cls, raw):

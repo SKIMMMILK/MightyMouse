@@ -432,6 +432,7 @@ type Settings = {
   backdropShade: "dark" | "light"; // "Backdrop Tint"
   backdropTransparency: number; // "Backdrop Transparency" in % (0 = solid)
   dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
+  dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
   extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
   chordLmrAction: ChordAction; // what Left + Right + Wheel click does
   chordLmrKeys: string[]; // keys pressed when that action is "custom"
@@ -482,6 +483,7 @@ const DEFAULTS: Settings = {
   backdropShade: "dark",
   backdropTransparency: 8,
   dockUniform: false,
+  dockStroke: false,
   extraDocks: [],
   chordEnabled: true,
   chordLmrAction: "menu",
@@ -515,7 +517,7 @@ const DOCK_KEYS = [
   "dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity", "dockMode",
   "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "customButtons",
   "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap", "dockBackdrop", "backdropShade",
-  "backdropTransparency", "dockUniform",
+  "backdropTransparency", "dockUniform", "dockStroke",
 ] as const;
 type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
 type ExtraDock = DockCfg & { id: string };
@@ -570,7 +572,7 @@ function newDock(): ExtraDock {
     dockMode: "always", dockAnchor: "topRight", dockX: NEW_DOCK_X, dockY: newDockY(), rollDir: "down",
     rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
     customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100, dockGap: 0,
-    dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8, dockUniform: false,
+    dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8, dockUniform: false, dockStroke: false,
   };
 }
 // "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge, named after
@@ -787,7 +789,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18t";
+const BUILD = "2026-12-18u";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2747,6 +2749,8 @@ const CSS = `
 .ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
 [data-passthru]>.ma-btn{pointer-events:auto}
 .ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
+[data-stroke]>.ma-btn{position:relative}
+[data-stroke]>.ma-btn::after{content:"";position:absolute;inset:0;border:1.5px solid currentColor;border-radius:inherit;pointer-events:none}
 .ma-clock{border:none;padding:0;background:transparent;cursor:pointer;
   transition:background .15s ease}
 .ma-clock:hover{background:rgba(255,255,255,.28)}
@@ -3331,7 +3335,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           }}
         />
       )}
-      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} className={cls} style={style}>
+      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"}
+        data-stroke={s.dockStroke ? "1" : undefined} className={cls} style={style}>
         {s.dockArrows && (
           <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
             <span className="ma-arrow">‹</span>
@@ -4913,6 +4918,14 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     description="Blends in with the bar until you point at it"
                     checked={s.dockGhost}
                     onChange={(v) => upd({ dockGhost: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <ToggleField
+                    label="Apply a Stroke Around Button"
+                    description="An outline round each button, as thick as and in the same colour as its icon"
+                    checked={s.dockStroke}
+                    onChange={(v) => upd({ dockStroke: v })}
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
