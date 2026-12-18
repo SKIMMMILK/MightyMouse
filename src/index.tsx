@@ -500,10 +500,10 @@ function updateDock(index: number, patch: Partial<DockCfg>) {
 }
 // A new extra dock: shown, no buttons yet (it appears once it has one), in a different corner than
 // the first dock so they do not sit on top of each other.
-// Where a new dock (docks 2-4) starts: top right, 355 from the side, 5 from the top. If a dock already
-// sits exactly there, the new one goes 40 lower (45), and so on; a dock the user has moved does not count.
-const NEW_DOCK_X = 355;
-const NEW_DOCK_Y = 5;
+// Where a new dock (docks 2-4) starts: top right, 390 from the side, 4 from the top. If a dock already
+// sits exactly there, the new one goes 40 lower (44, then 84...); a dock the user has moved does not count.
+const NEW_DOCK_X = 390;
+const NEW_DOCK_Y = 4;
 const NEW_DOCK_STEP = 40;
 function newDockY(): number {
   const docks: (DockCfg | null)[] = [dockCfg(current, 0), ...current.extraDocks];
@@ -738,7 +738,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18g";
+const BUILD = "2026-12-18h";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
