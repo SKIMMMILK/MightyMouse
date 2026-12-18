@@ -342,12 +342,36 @@ async function toggleMagnifier() {
 }
 // Switches to the next audio output (speakers, headphones, HDMI, Bluetooth...) and shows its name.
 const cycleAudioOutput = callable<[], { ok: boolean; name: string; error: string }>("cycle_audio_output");
+// Pressing the button several times quickly switches each time, but Steam would show every
+// notification one after the other. So while one is on screen no other is sent; when it has gone,
+// a single one shows the output it is set to NOW (none if that is what the last one said).
+const AUDIO_TOAST_MS = 2500;
+let audioToastUntil = 0;
+let audioToastTimer = 0;
+let audioShown = "";
+let audioLatest = "";
+function audioToast(text: string) {
+  audioLatest = text;
+  const show = () => {
+    audioShown = audioLatest;
+    audioToastUntil = Date.now() + AUDIO_TOAST_MS + 400; // + Steam's slide in / out
+    toast("Audio Output", audioLatest);
+  };
+  const now = Date.now();
+  if (now >= audioToastUntil) show();
+  else if (!audioToastTimer) {
+    audioToastTimer = window.setTimeout(() => {
+      audioToastTimer = 0;
+      if (audioLatest !== audioShown) show();
+    }, audioToastUntil - now + 150);
+  }
+}
 async function cycleAudio() {
   try {
     const r = await cycleAudioOutput();
-    toast("Audio Output", r.ok ? r.name : `Couldn't switch: ${r.error}`);
+    audioToast(r.ok ? r.name : `Couldn't switch: ${r.error}`);
   } catch (e) {
-    toast("Audio Output", `Couldn't switch: ${String(e)}`);
+    audioToast(`Couldn't switch: ${String(e)}`);
   }
 }
 
@@ -745,7 +769,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18n";
+const BUILD = "2026-12-18o";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4256,21 +4280,26 @@ const TickSlider: FC<ComponentProps<typeof SliderField> & { tick: number; allTic
 // so leaving the panel and coming back finds every group as it was left. After a restart every
 // section and subsection starts closed.
 const openGroups = new Set<string>();
-// "Collapse All Sections": every group shuts, including ones not on screen right now.
-const collapseAllListeners = new Set<() => void>();
-function collapseAll() {
-  openGroups.clear();
-  collapseAllListeners.forEach((f) => f());
+// Collapsing from a button: every group whose id matches shuts (all of them for "Collapse All
+// Sections"), including ones not on screen right now. Groups inside keep their own open / shut state.
+type KeyMatch = (key: string) => boolean;
+const collapseListeners = new Set<(match: KeyMatch) => void>();
+function collapseAll(match: KeyMatch = () => true) {
+  for (const k of Array.from(openGroups)) if (match(k)) openGroups.delete(k);
+  collapseListeners.forEach((f) => f(match));
 }
-// Groups open on screen right now (a group inside a shut group is not on screen), so "Collapse All
-// Sections" is only offered while there is something to collapse.
-const openNow = new Set<object>();
+// Groups open on screen right now, by id (a group inside a shut group is not on screen), so each
+// "Collapse ..." button is only offered while there is something for it to collapse.
+const openNow = new Map<object, string>();
 const openNowListeners = new Set<() => void>();
 const openNowChanged = () => openNowListeners.forEach((f) => f());
-function useAnyOpen(): boolean {
-  const [any, setAny] = useState(openNow.size > 0);
+function useAnyOpen(match: KeyMatch = () => true): boolean {
+  const m = useRef(match);
+  m.current = match;
+  const calc = () => Array.from(openNow.values()).some((k) => m.current(k));
+  const [any, setAny] = useState(calc);
   useSafeEffect(() => {
-    const f = () => setAny(openNow.size > 0);
+    const f = () => setAny(calc());
     openNowListeners.add(f);
     f();
     return () => {
@@ -4279,36 +4308,29 @@ function useAnyOpen(): boolean {
   }, []);
   return any;
 }
+// Every "Collapse ..." button: its text between two up arrows (the arrow the section bars use).
 const upMark = (
   <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
     <path d="M4 16l8-8 8 8z" fill="currentColor" />
   </svg>
 );
-const CollapseAllButton: FC = () => {
-  if (!useAnyOpen()) return null;
-  return (
-    <PanelSectionRow>
-      <ButtonItem layout="below" onClick={() => collapseAll()}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-          {upMark}
-          Collapse All Sections
-          {upMark}
-        </span>
-      </ButtonItem>
-    </PanelSectionRow>
-  );
-};
-// Lets something inside a group shut that group (the "Collapse this Custom Buttons List" button).
+const CloserButton: FC<{ label: string; onClick: () => void; bottomSeparator?: string }> = ({ label, onClick, bottomSeparator }) => (
+  <PanelSectionRow>
+    <ButtonItem layout="below" onClick={() => onClick()} {...(bottomSeparator ? ({ bottomSeparator } as {}) : {})}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+        {upMark}
+        {label}
+        {upMark}
+      </span>
+    </ButtonItem>
+  </PanelSectionRow>
+);
+const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collapse All Sections" onClick={() => collapseAll()} /> : null);
+// Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
   const close = useContext(CollapseCtx);
-  return (
-    <PanelSectionRow>
-      <ButtonItem layout="below" onClick={() => close()} {...(bottomSeparator ? ({ bottomSeparator } as {}) : {})}>
-        {label}
-      </ButtonItem>
-    </PanelSectionRow>
-  );
+  return <CloserButton label={label} onClick={close} bottomSeparator={bottomSeparator} />;
 };
 
 // ---- dividers, by position ----
@@ -4356,7 +4378,7 @@ const Collapsible: FC<{
   const me = useRef({}).current; // this group, in openNow while open on screen
   useSafeEffect(() => {
     if (!open) return undefined;
-    openNow.add(me);
+    openNow.set(me, key);
     openNowChanged();
     return () => {
       openNow.delete(me);
@@ -4364,10 +4386,12 @@ const Collapsible: FC<{
     };
   }, [open]);
   useSafeEffect(() => {
-    const shut = () => setOpenState(false);
-    collapseAllListeners.add(shut);
+    const shut = (match: KeyMatch) => {
+      if (match(key)) setOpenState(false);
+    };
+    collapseListeners.add(shut);
     return () => {
-      collapseAllListeners.delete(shut);
+      collapseListeners.delete(shut);
     };
   }, []);
   const [mounted, setMounted] = useState(wasOpen);
@@ -4904,6 +4928,10 @@ const Content: FC = () => {
     []
   );
   const s = useSettings();
+  // which "Collapse ..." buttons to offer
+  const navLookOpen = useAnyOpen((k) => k === "nav-look");
+  const isDockKey: KeyMatch = (k) => k === "dock-main" || current.extraDocks.some((d) => k === `dock-${d.id}`);
+  const anyDockOpen = useAnyOpen(isDockKey);
   // fallback when Steam's pop-up menu is missing: the templates (or the docks to copy) listed in the panel
   const [choosing, setChoosing] = useState<"" | "templates" | "copy">("");
   const [logMsg, setLogMsg] = useState("");
@@ -5033,6 +5061,7 @@ const Content: FC = () => {
             )}
           </Collapsible>
         )}
+        {s.arrows && navLookOpen && <CollapseGroupButton label="Collapse the Mouse Navigation Section" />}
       </Collapsible>
       </PanelSection>
 
@@ -5116,8 +5145,9 @@ const Content: FC = () => {
         {docksShown(s) && (
         <>
         {s.extraDocks.length > 0 ? (
-          <Collapsible title={dockLabel(s, 0)} id="dock-main" onHover={(on) => breatheDockSoon(on ? "dock:main" : null)}>
+          <Collapsible title={dockLabel(s, 0)} id="dock-main" endLine onHover={(on) => breatheDockSoon(on ? "dock:main" : null)}>
             <DockSettings index={0} />
+            <CollapseGroupButton label={`Collapse ${dockLabel(s, 0)} Section`} />
           </Collapsible>
         ) : (
           <>
@@ -5136,6 +5166,7 @@ const Content: FC = () => {
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i + 1} />
+            <CollapseGroupButton label={`Collapse ${dockLabel(d, i + 1)} Section`} />
           </Collapsible>
         ))}
         {s.extraDocks.length < MAX_DOCKS - 1 && (
@@ -5183,6 +5214,9 @@ const Content: FC = () => {
               </>
             )}
           </div>
+        )}
+        {s.extraDocks.length > 0 && anyDockOpen && (
+          <CloserButton label="Collapse All Dock Sections" onClick={() => collapseAll(isDockKey)} />
         )}
         </>
         )}

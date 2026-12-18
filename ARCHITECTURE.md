@@ -61,6 +61,24 @@ while the dock is drawn above it: buttons showed no hover and ignored clicks. Th
 against its own button rectangles at window level and, only when the event is not already going to the button,
 lights it up and calls `click()`. The first blocked event is logged (`dock blocked by ...`) naming the culprit.
 
+**Dock default positions (`DEFAULTS`, `newDock`, `SIDE_EDGE_DEFAULT`).** The defaults are chosen to interfere as
+little as possible with what Steam shows on screen, including things that only appear sometimes: the Main Dock sits
+bottom left, 240 from the side (clear of Steam's left-hand menu) and 4 from the bottom (its icons line up with the
+taskbars at default size); new docks start top right, 390 from the side and 4 from the top (clear of the top bar's
+icons and of notifications, which pop up top right), 40 lower if a dock already sits exactly there; bottom right uses
+575 (clear of the option/button prompts along the bottom). The "Distance from Side Edge" Default marker shows the
+value for the chosen corner; switching corners never changes the user's own distance.
+
+**Steam's bottom bar comes first (`steamBarButtonAt`).** A dock button over one of the bottom bar's own buttons
+(confirm, back, Steam menu) fades and lets the mouse through, so those always work. The bar is found by shape (full
+width, short, at the bottom) and its buttons as the clickable things in it, not by class names. Always-visible docks
+only take the mouse on their buttons (`data-passthru`), never in the gaps between them.
+
+**Dividers by position (`withoutLastLine`, `Collapsible` `endLine` / `nested`).** Rows inside a group are separated
+by Steam's own lines; the last row of any group drops its own line, and the group closes itself with one line (or
+none when nested in another group). Decided from the order of the content, never per entry, so reordering settings
+cannot create double lines or gaps.
+
 **Dropdowns (`BelowDropdown`).** Steam's default dropdown row cuts long option names off in the narrow panel; every
 dropdown uses the below-label, full-width layout. Layout props go through an untyped call so a Steam/Decky version
 lacking one cannot break the build.
