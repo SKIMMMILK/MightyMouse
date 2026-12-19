@@ -1,4 +1,4 @@
-// 18s: Dock Backdrop (always-visible and roll-out), tint/transparency options, uniform width, rename.
+// 18s (updated 19a: advanced view, opacity slider): Dock Backdrop (always-visible and roll-out), tint/transparency options, uniform width, rename.
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 5000 } });
@@ -16,13 +16,14 @@ const { chromium } = require("playwright");
   const bar = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t).pop().click(), t);
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
   await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(400); await bar("Dock Appearance"); await p.waitForTimeout(400);
+  await bar("Advanced Appearance Settings"); await p.waitForTimeout(300); // (19a) the options below are advanced
   console.log("labels, backdrop off:", JSON.stringify(await labels()));
   console.log("always, no backdrop:", await look());
   await setToggle("Dock Backdrop", true); await p.waitForTimeout(300);
   console.log("labels, backdrop on:", JSON.stringify(await labels()));
   console.log("always, backdrop:   ", await look());
   await setDrop("Backdrop Tint", "light"); await p.waitForTimeout(200);
-  await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Backdrop Transparency"); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))].return; f.memoizedProps.onChange(60); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Backdrop Opacity"); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))].return; f.memoizedProps.onChange(40); }); await p.waitForTimeout(300);
   console.log("light, 60% transparent:", await look());
   await setDrop("Button Layout", "column"); await p.waitForTimeout(300);
   console.log("column:", await look(), "| uniform toggle:", JSON.stringify(await labels()));

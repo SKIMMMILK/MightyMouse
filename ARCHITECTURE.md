@@ -219,8 +219,24 @@ dock points inside the bar are examined. Always-visible docks only take the mous
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
-switched on. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
+switched on. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
+early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The transparency is
+stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus it), so the
+slider runs from see-through on the left to solid on the right. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
 1 px). `dockUniform` makes every button in a column as wide as the widest. `dockGap` adds px to the normal gap (`GAP`).
+
+**Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only
+Button Layout, Button Tint, Apply a Stroke Around Button, Dock Backdrop and Backdrop Tint (plus All Buttons Uniform
+Width when the layout is a column). "Advanced Appearance Settings" at the bottom shows everything else (and turns
+into "Hide Advanced Appearance Settings"); remembered per dock until Steam / the plugin restarts. The roll-out
+options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
+(top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
+choosing roll-out again on a dock that already rolls out keeps the user's direction.
+
+**Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
+text between Steam's section title and its bar while shut; it folds away (animated) while the section is open.
+The spacing code (`tighten`) measures from the description's text while it shows, so the gap after a shut
+section's line still equals the gap above its bar.
 
 **Settings panel: groups, closers, breathing, peeking.** Every group starts closed and remembers being open for the
 session (`openGroups`). Closer buttons ("Collapse This Section", "Collapse All Sections"...) appear only while there is

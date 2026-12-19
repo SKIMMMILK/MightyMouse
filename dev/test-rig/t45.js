@@ -20,11 +20,13 @@ const { chromium } = require("playwright");
   await click("Arrow Appearance and Customization"); await click("Chord Customization"); await click("Main Dock"); await p.waitForTimeout(500);
   await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === "Dock Appearance, Location and Customization"); b[0].click(); }); await p.waitForTimeout(500);
   await click("Dock Location"); await click("Dock Appearance"); await click("Custom Buttons"); await p.waitForTimeout(500);
+  await click("Advanced Appearance Settings"); await p.waitForTimeout(300); // (19a) Dock Size etc. are advanced
   console.log("last rows lose their line:", JSON.stringify({
     arrowLast: await sepLabel("Game Row Arrow Position"), arrowMiddle: await sepLabel("Fixed Button Size"),
     chordLast: await sepLabel("Chord Hold Time (ms)"),
     dockLocationLast: await p.evaluate(() => { const els = Array.from(document.querySelectorAll("#content [data-label]")).filter((x) => x.getAttribute("data-label") === "Distance from Side Edge"); return window.__sepOf(els[0].parentElement.nextElementSibling?.querySelector("[data-label]") || els[0]); }),
-    dockAppearanceLast: await sepLabel("Button Shape Only on Hover"),
+    dockAppearanceShapeOnHover: await sepLabel("Button Shape Only on Hover"), // no longer last: keeps its line
+    dockAppearanceLast: await sepBtn("Hide Advanced Appearance Settings"), // (19a) the last row: no line
     addButton: await sepBtn("Add Another Custom Button"), collapseButton: await sepBtn("Collapse this Custom Buttons List"),
   }));
   console.log("top/bottom slider:", await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => { const f = window.__fiber(x).return; return f.memoizedProps.tick === undefined && f.memoizedProps.notchCount === 51; }); const f = window.__fiber(el).return; return JSON.stringify({ count: f.memoizedProps.notchCount, labels: f.memoizedProps.notchLabels, reset: f.memoizedProps.resetValue, ticks: f.memoizedProps.notchTicksVisible }); }));

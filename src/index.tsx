@@ -404,7 +404,7 @@ type Settings = {
   dockArrows: boolean; // left/right buttons in the dock
   qamButton: boolean; // "···" button in the dock
   dockGhost: boolean; // dock buttons only show their shape on hover
-  dockShade: "dark" | "light"; // button / capsule tint
+  dockShade: "dark" | "light"; // "Button Tint" (the same with or without the backdrop)
   dockMode: "always" | "hover";
   dockAnchor: Anchor;
   dockX: number;
@@ -421,7 +421,7 @@ type Settings = {
   dockGap: number; // "Button Gaps": extra space between this dock's buttons in px (0 = the normal gap)
   dockBackdrop: boolean; // "Dock Backdrop": a capsule behind the buttons (rolled out or always visible)
   backdropShade: "dark" | "light"; // "Backdrop Tint"
-  backdropTransparency: number; // "Backdrop Transparency" in % (0 = solid)
+  backdropTransparency: number; // in % (0 = solid); the panel shows it flipped, as "Backdrop Opacity" (100 - this)
   dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
   dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
   extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
@@ -780,7 +780,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-18v";
+const BUILD = "2026-12-19a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2731,8 +2731,6 @@ const CSS = `
   box-shadow:inset 0 0 0 1px var(--ma-ring);transition:background .15s ease}
 .ma-ghost .ma-btn{background:transparent;box-shadow:none}
 .ma-btn:hover,.ma-btn[data-hot]{background:var(--ma-hv)}
-.ma-capsule .ma-btn{background:transparent;box-shadow:none}
-.ma-capsule .ma-btn:hover,.ma-capsule .ma-btn[data-hot]{background:rgba(255,255,255,.2)}
 .ma-arrow{display:inline-block;transform:translateY(-4px)}
 .ma-custom{font-size:13px;white-space:nowrap}
 .ma-custom svg{display:block;margin:auto}
@@ -4462,15 +4460,18 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // endLine: the group draws its own divider: under the bar while shut, and below everything in it while
 // open, sliding down as it opens (see "dividers, by position" above).
 // onHover: called while the pointer (or controller focus) is on the bar.
+// description (top-level sections only): one sentence in small text between Steam's section title and the
+// bar, folding away while the section is open.
 const Collapsible: FC<{
   title: string;
   id?: string;
   header?: boolean;
+  description?: string;
   nested?: boolean;
   endLine?: boolean;
   onHover?: (on: boolean) => void;
   children?: ReactNode;
-}> = ({ title, id, header, nested, endLine, onHover, children }) => {
+}> = ({ title, id, header, description, nested, endLine, onHover, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
@@ -4537,7 +4538,11 @@ const Collapsible: FC<{
           r.selectNodeContents(el);
           return r.getBoundingClientRect();
         };
-        const t = textBox(bar.previousElementSibling); // this section's title, drawn by Steam
+        // the text just above the bar: the description while shown, otherwise this section's title (Steam's)
+        // (the description's text itself, not its box, whose padding is part of the gap)
+        let above = bar.previousElementSibling;
+        if (above?.hasAttribute("data-ma-desc")) above = open ? above.previousElementSibling : above.querySelector("[data-ma-desc-text]");
+        const t = textBox(above);
         const btn = bar.firstElementChild ?? bar;
         const target = t ? Math.max(4, btn.getBoundingClientRect().top - t.bottom) : 12;
         let root: HTMLElement | null = bar.parentElement;
@@ -4564,6 +4569,26 @@ const Collapsible: FC<{
   }, [header, open, mounted]);
   const headerRow = header ? (
     <>
+      {description && (
+        // folds away (like the section's own content) while the section is open
+        <div
+          data-ma-desc=""
+          style={{
+            display: "grid",
+            gridTemplateRows: open ? "0fr" : "1fr",
+            opacity: open ? 0 : 1,
+            transition: "grid-template-rows .3s ease, opacity .2s ease",
+          }}
+        >
+          <div style={{ overflow: "hidden", minHeight: 0 }}>
+            {/* close under the title, like a subtitle; then the usual gap down to the bar (with the bar's own
+                6 px padding), which the space after a shut section's line copies (see tighten above) */}
+            <div style={{ fontSize: 12, lineHeight: "16px", color: "#8b929a", paddingTop: 0, paddingBottom: 5 }}>
+              <span data-ma-desc-text="">{description}</span>
+            </div>
+          </div>
+        </div>
+      )}
       <div ref={barRef} style={{ paddingTop: 6, paddingBottom: 6, borderBottom: open ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
         <DialogButton
           onClick={() => setOpen((o) => !o)}
@@ -4668,6 +4693,8 @@ const Collapsible: FC<{
 // ---------- one dock's settings ----------
 // The settings of dock number `index` (0 = the first dock). Docks 2-4 have every option of the first
 // dock except its three built-in buttons (those are offered as Actions for custom buttons instead).
+// Docks whose "Advanced Appearance Settings" are shown (by settings-id prefix), for the session.
+const advancedShown = new Set<string>();
 const DockSettings: FC<{ index: number }> = ({ index }) => {
   const s = dockCfg(useSettings(), index) ?? NO_DOCK;
   const upd = (patch: Partial<DockCfg>) => updateDock(index, patch);
@@ -4679,6 +4706,13 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
   const [frozenOrder, setFrozenOrder] = useState<string[] | null>(null);
   const idp = index === 0 ? "dock-" : `dock-${(s as ExtraDock).id}-`;
   const peekKey = index === 0 ? "main" : (s as ExtraDock).id;
+  // "Advanced Appearance Settings" shown for this dock: remembered until Steam / the plugin restarts
+  const [adv, setAdvState] = useState(() => advancedShown.has(idp));
+  const setAdv = (on: boolean) => {
+    if (on) advancedShown.add(idp);
+    else advancedShown.delete(idp);
+    setAdvState(on);
+  };
   // removing a whole dock asks for a second click (within 4 s)
   const [confirmRemove, setConfirmRemove] = useState(false);
   useSafeEffect(() => {
@@ -4777,76 +4811,9 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
               </Collapsible>
+              {/* Simple view: Button Layout, (Uniform Width for a column), Button Tint, Stroke, Dock Backdrop and
+                  its tint. "Advanced Appearance Settings" adds everything else; the roll-out options come last. */}
               <Collapsible title="Dock Appearance" id={`${idp}app`} nested>
-                <PanelSectionRow>
-                  <BelowDropdown
-                    label="Dock Rolls Out or Always On"
-                    rgOptions={[
-                      { data: "always", label: "Always Visible" },
-                      { data: "hover", label: "Roll Out When Hovering a Spot" },
-                    ]}
-                    selectedOption={s.dockMode}
-                    onChange={(o) => upd({ dockMode: o.data })}
-                  />
-                </PanelSectionRow>
-                {hover && (
-                  <>
-                    <PanelSectionRow>
-                      <BelowDropdown
-                        label="Roll Out Direction"
-                        rgOptions={[
-                          { data: "down", label: "Down" },
-                          { data: "up", label: "Up" },
-                          { data: "left", label: "Left" },
-                          { data: "right", label: "Right" },
-                        ]}
-                        selectedOption={s.rollDir}
-                        onChange={(o) => upd({ rollDir: o.data })}
-                      />
-                    </PanelSectionRow>
-                    <PanelSectionRow>
-                      <SliderField
-                        label="Roll Back Up After (ms)"
-                        value={s.rollDelay}
-                        min={500}
-                        max={6000}
-                        step={250}
-                        showValue
-                        onChange={(v) => upd({ rollDelay: v })}
-                      />
-                    </PanelSectionRow>
-                    <PanelSectionRow>
-                      <SliderField
-                        label="Hover Spot Width"
-                        value={s.zoneW}
-                        min={30}
-                        max={400}
-                        step={5}
-                        showValue
-                        onChange={(v) => upd({ zoneW: v })}
-                      />
-                    </PanelSectionRow>
-                    <PanelSectionRow>
-                      <SliderField
-                        label="Hover Spot Height"
-                        value={s.zoneH}
-                        min={20}
-                        max={150}
-                        step={2}
-                        showValue
-                        onChange={(v) => upd({ zoneH: v })}
-                      />
-                    </PanelSectionRow>
-                    <PanelSectionRow>
-                      <ToggleField
-                        label="Outline the Hover Spot"
-                        description="Dashed box, handy while positioning"
-                        checked={s.showZone}
-                        onChange={(v) => upd({ showZone: v })}
-                      />
-                    </PanelSectionRow>
-                  </>
-                )}
                 <PanelSectionRow>
                   <BelowDropdown
                     label="Button Layout"
@@ -4858,7 +4825,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     onChange={(o) => upd({ dockVertical: o.data === "column" })}
                   />
                 </PanelSectionRow>
-                {s.dockVertical && (
+                {adv && s.dockVertical && (
                   <PanelSectionRow>
                     <BelowDropdown
                       label="Button Alignment"
@@ -4882,33 +4849,37 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     />
                   </PanelSectionRow>
                 )}
-                <PanelSectionRow>
-                  <TickSlider
-                    label="Dock Size (%)"
-                    description="Expands out from dock's corner"
-                    value={s.dockScale}
-                    min={50}
-                    max={300}
-                    step={5}
-                    showValue
-                    tick={100}
-                    allTicks
-                    onChange={(v) => upd({ dockScale: v })}
-                  />
-                </PanelSectionRow>
-                <PanelSectionRow>
-                  <TickSlider
-                    tick={0}
-                    label="Button Gaps"
-                    description="Adjust distance between dock buttons"
-                    value={s.dockGap}
-                    min={0}
-                    max={40}
-                    step={1}
-                    showValue
-                    onChange={(v) => upd({ dockGap: v })}
-                  />
-                </PanelSectionRow>
+                {adv && (
+                  <>
+                    <PanelSectionRow>
+                      <TickSlider
+                        label="Dock Size (%)"
+                        description="Expands out from dock's corner"
+                        value={s.dockScale}
+                        min={50}
+                        max={300}
+                        step={5}
+                        showValue
+                        tick={100}
+                        allTicks
+                        onChange={(v) => upd({ dockScale: v })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <TickSlider
+                        tick={0}
+                        label="Button Gaps"
+                        description="Adjust distance between dock buttons"
+                        value={s.dockGap}
+                        min={0}
+                        max={40}
+                        step={1}
+                        showValue
+                        onChange={(v) => upd({ dockGap: v })}
+                      />
+                    </PanelSectionRow>
+                  </>
+                )}
                 <PanelSectionRow>
                   <BelowDropdown
                     label="Button Tint"
@@ -4920,25 +4891,29 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     onChange={(o) => upd({ dockShade: o.data })}
                   />
                 </PanelSectionRow>
-                <PanelSectionRow>
-                  <SliderField
-                    label="Button Tint Intensity"
-                    value={s.dockIntensity}
-                    min={0}
-                    max={100}
-                    step={5}
-                    showValue
-                    onChange={(v) => upd({ dockIntensity: v })}
-                  />
-                </PanelSectionRow>
-                <PanelSectionRow>
-                  <ToggleField
-                    label="Button Shape Only on Hover"
-                    description="Blends in with the bar until you point at it"
-                    checked={s.dockGhost}
-                    onChange={(v) => upd({ dockGhost: v })}
-                  />
-                </PanelSectionRow>
+                {adv && (
+                  <>
+                    <PanelSectionRow>
+                      <SliderField
+                        label="Button Tint Intensity"
+                        value={s.dockIntensity}
+                        min={0}
+                        max={100}
+                        step={5}
+                        showValue
+                        onChange={(v) => upd({ dockIntensity: v })}
+                      />
+                    </PanelSectionRow>
+                    <PanelSectionRow>
+                      <ToggleField
+                        label="Button Shape Only on Hover"
+                        description="Blends in with the bar until you point at it"
+                        checked={s.dockGhost}
+                        onChange={(v) => upd({ dockGhost: v })}
+                      />
+                    </PanelSectionRow>
+                  </>
+                )}
                 <PanelSectionRow>
                   <ToggleField
                     label="Apply a Stroke Around Button"
@@ -4956,32 +4931,120 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
                 {s.dockBackdrop && (
+                  <PanelSectionRow>
+                    <BelowDropdown
+                      label="Backdrop Tint"
+                      rgOptions={[
+                        { data: "dark", label: "Dark" },
+                        { data: "light", label: "Light" },
+                      ]}
+                      selectedOption={s.backdropShade}
+                      onChange={(o) => upd({ backdropShade: o.data })}
+                    />
+                  </PanelSectionRow>
+                )}
+                {adv && s.dockBackdrop && (
+                  <PanelSectionRow>
+                    {/* stored as transparency (backdropTransparency), shown flipped: left = most see-through */}
+                    <TickSlider
+                      tick={100 - DEFAULTS.backdropTransparency}
+                      label="Backdrop Opacity"
+                      value={100 - s.backdropTransparency}
+                      min={0}
+                      max={100}
+                      step={1}
+                      showValue
+                      onChange={(v) => upd({ backdropTransparency: 100 - v })}
+                    />
+                  </PanelSectionRow>
+                )}
+                {adv && (
                   <>
                     <PanelSectionRow>
                       <BelowDropdown
-                        label="Backdrop Tint"
+                        label="Dock Rolls Out or Always On"
                         rgOptions={[
-                          { data: "dark", label: "Dark" },
-                          { data: "light", label: "Light" },
+                          { data: "always", label: "Always Visible" },
+                          { data: "hover", label: "Roll Out When Hovering a Spot" },
                         ]}
-                        selectedOption={s.backdropShade}
-                        onChange={(o) => upd({ backdropShade: o.data })}
+                        selectedOption={s.dockMode}
+                        onChange={(o) =>
+                          // switching to roll-out: roll toward the screen, from the dock's corner (top corners
+                          // roll down, bottom corners up), so it never rolls out off the screen; Roll Out
+                          // Direction can be changed afterwards
+                          upd(
+                            o.data === "hover" && s.dockMode !== "hover"
+                              ? { dockMode: "hover", rollDir: s.dockAnchor.startsWith("top") ? "down" : "up" }
+                              : { dockMode: o.data },
+                          )
+                        }
                       />
                     </PanelSectionRow>
-                    <PanelSectionRow>
-                      <TickSlider
-                        tick={8}
-                        label="Backdrop Transparency"
-                        value={s.backdropTransparency}
-                        min={0}
-                        max={100}
-                        step={1}
-                        showValue
-                        onChange={(v) => upd({ backdropTransparency: v })}
-                      />
-                    </PanelSectionRow>
+                    {hover && (
+                      <>
+                        <PanelSectionRow>
+                          <BelowDropdown
+                            label="Roll Out Direction"
+                            rgOptions={[
+                              { data: "down", label: "Down" },
+                              { data: "up", label: "Up" },
+                              { data: "left", label: "Left" },
+                              { data: "right", label: "Right" },
+                            ]}
+                            selectedOption={s.rollDir}
+                            onChange={(o) => upd({ rollDir: o.data })}
+                          />
+                        </PanelSectionRow>
+                        <PanelSectionRow>
+                          <SliderField
+                            label="Roll Back Up After (ms)"
+                            value={s.rollDelay}
+                            min={500}
+                            max={6000}
+                            step={250}
+                            showValue
+                            onChange={(v) => upd({ rollDelay: v })}
+                          />
+                        </PanelSectionRow>
+                        <PanelSectionRow>
+                          <SliderField
+                            label="Hover Spot Width"
+                            value={s.zoneW}
+                            min={30}
+                            max={400}
+                            step={5}
+                            showValue
+                            onChange={(v) => upd({ zoneW: v })}
+                          />
+                        </PanelSectionRow>
+                        <PanelSectionRow>
+                          <SliderField
+                            label="Hover Spot Height"
+                            value={s.zoneH}
+                            min={20}
+                            max={150}
+                            step={2}
+                            showValue
+                            onChange={(v) => upd({ zoneH: v })}
+                          />
+                        </PanelSectionRow>
+                        <PanelSectionRow>
+                          <ToggleField
+                            label="Outline the Hover Spot"
+                            description="Dashed box, handy while positioning"
+                            checked={s.showZone}
+                            onChange={(v) => upd({ showZone: v })}
+                          />
+                        </PanelSectionRow>
+                      </>
+                    )}
                   </>
                 )}
+                <PanelSectionRow>
+                  <ButtonItem layout="below" onClick={() => setAdv(!adv)}>
+                    {adv ? "Hide Advanced Appearance Settings" : "Advanced Appearance Settings"}
+                  </ButtonItem>
+                </PanelSectionRow>
               </Collapsible>
               <Collapsible title="Custom Buttons" id={`${idp}custom`} nested>
               {(frozenOrder
@@ -5121,7 +5184,8 @@ const Content: FC = () => {
       <div ref={qamAnchor} style={{ display: "none" }} />
 
       <PanelSection title="QAM Clock Shortcut">
-        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header>
+        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
+          description="Clicking the Clock on Steam opens the right Quick Access Menu">
         <PanelSectionRow>
           <ToggleField
             label="Clock Opens Quick Access"
@@ -5134,7 +5198,8 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection title="Mouse Navigation">
-        <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header>
+        <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header
+          description="Added functionality for moving around the Steam Game Mode screen by swiping like a touchscreen or pressing on screen scroll buttons">
         <PanelSectionRow>
           <ToggleField
             label="Middle Mouse Drag to Scroll Rows"
@@ -5239,7 +5304,8 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection title="In-Game Steam Menu">
-        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header>
+        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
+          description="Pressing and holding mouse key combos brings up the Steam Menu in game">
         <PanelSectionRow>
           <ToggleField
             label="Mouse Chord for the Steam Menu"
@@ -5279,7 +5345,8 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection title="Auto On-Screen Keyboard">
-        <Collapsible title="Auto On-Screen Keyboard" id="sec:On-Screen Keyboard" header>
+        <Collapsible title="Auto On-Screen Keyboard" id="sec:On-Screen Keyboard" header
+          description="Clicking a fillable text box will bring up the On-Screen Keyboard">
         <PanelSectionRow>
           <ToggleField
             label="Open When Clicking a Text Field"
@@ -5302,7 +5369,8 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection title="Dock">
-        <Collapsible title="Dock" id="sec:Dock" header>
+        <Collapsible title="Dock" id="sec:Dock" header
+          description="Customizable on screen clickable panels that send commands like media control, volume change, menu shortcuts and personal hotkeys">
         {/* With more than one dock: a master switch first, and the Main Dock gets its own
             collapsible bar like the others. With only the Main Dock its settings are shown directly. */}
         {s.extraDocks.length > 0 && (
