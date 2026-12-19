@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   const mountPanel = () => p.evaluate(() => { if (window.__root) window.__root.unmount(); const c = document.getElementById("content"); c.style.top = "0px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.evaluate(() => window.__mount()); await mountPanel(); await p.waitForTimeout(400);
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]')?.click()); await p.waitForTimeout(300); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Appearance, Location and Customization")); b[b.length - 1].click(); }); await p.waitForTimeout(400); await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Custom Buttons")); b[b.length - 1].click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Custom Buttons")); b[b.length - 1].click(); }); await p.waitForTimeout(300);
   const state = () => p.evaluate(() => {
     const dd = Array.from(document.querySelectorAll("#content [data-opts]")).find((d) => d.textContent === "Action");
     let f = dd[Object.keys(dd).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.rgOptions)) f = f.return;

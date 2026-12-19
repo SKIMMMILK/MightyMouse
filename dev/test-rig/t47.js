@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
     document.querySelector('#content .dlg[aria-label="Show Dock"]').click();
   }); await p.waitForTimeout(450);
   const open = async (t, first) => { await p.evaluate(([t, first]) => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t); (first ? b[0] : b[b.length - 1]).click(); }, [t, first]); await p.waitForTimeout(450); };
-  await open("Main Dock", true); await open("Dock Appearance, Location and Customization", true); await open("Dock Location", true);
+  await open("Main Dock", true); await open("Dock Location", true);
   const side = () => p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Distance from Side Edge"); const dd = Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Dock Corner")); return `value ${el.getAttribute("data-value")}, default ${el.getAttribute("data-reset")} (corner shown: ${dd.getAttribute("data-sel")})`; });
   const corner = (c) => p.evaluate((c) => { const el = Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Dock Corner")); let f = window.__fiber(el); while (f && !(f.memoizedProps && f.memoizedProps.rgOptions)) f = f.return; f.memoizedProps.onChange({ data: c }); }, c);
   for (const c of ["bottomLeft", "topLeft", "topRight", "bottomRight"]) { await corner(c); await p.waitForTimeout(600); console.log(c.padEnd(11), await side()); }

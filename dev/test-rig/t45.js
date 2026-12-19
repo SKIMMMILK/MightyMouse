@@ -18,8 +18,7 @@ const { chromium } = require("playwright");
   const sepBtn = (t) => p.evaluate((t) => { const el = window.__bar(t); return el ? window.__sepOf(el) : "missing"; }, t);
   await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(500);
   await click("Arrow Appearance and Customization"); await click("Chord Customization"); await click("Main Dock"); await p.waitForTimeout(500);
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === "Dock Appearance, Location and Customization"); b[0].click(); }); await p.waitForTimeout(500);
-  await click("Dock Location"); await click("Dock Appearance"); await click("Custom Buttons"); await p.waitForTimeout(500);
+    await click("Dock Location"); await click("Dock Appearance"); await click("Custom Buttons"); await p.waitForTimeout(500);
   await click("Advanced Appearance Settings"); await p.waitForTimeout(300); // (19a) Dock Size etc. are advanced
   console.log("last rows lose their line:", JSON.stringify({
     arrowLast: await sepLabel("Game Row Arrow Position"), arrowMiddle: await sepLabel("Fixed Button Size"),

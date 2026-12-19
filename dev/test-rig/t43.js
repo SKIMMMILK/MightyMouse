@@ -14,9 +14,7 @@ const { chromium } = require("playwright");
     const shut = await sep(t); await click(t); await p.waitForTimeout(300); const open = await sep(t);
     console.log(`${t}: shut=${shut} open=${open}`);
   }
-  const t = "Dock Appearance, Location and Customization";
-  const shut = await sep(t); await click(t); await p.waitForTimeout(300);
-  console.log(`${t}: shut=${shut} open=${await sep(t)}`);
+  // (19e) the "Dock Appearance, Location and Customization" group is gone (its groups sit in the dock's section)
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();

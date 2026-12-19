@@ -12,7 +12,7 @@ const { chromium } = require("playwright");
       window.__fiber = (el) => el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; });
     await p.waitForTimeout(500);
     await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
-    for (const t of ["Dock Appearance, Location and Customization", "Dock Location"]) { await p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t)[0].click(), t); await p.waitForTimeout(450); }
+    for (const t of ["Dock Location"]) { await p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t)[0].click(), t); await p.waitForTimeout(450); }
     return p;
   };
   // the Top/Bottom slider: its value, its reset, and the value under its Default marker

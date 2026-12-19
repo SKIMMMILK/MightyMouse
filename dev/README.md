@@ -108,9 +108,10 @@ Older tests are named by number only; the label in brackets is the build round t
 | t56 | [19a] button tint inside the backdrop; Backdrop Opacity; simple/advanced appearance view and its order; Uniform Width for a column; roll-out direction from the corner; section descriptions |
 | t57 | [19c] Distance from Top/Bottom Edge Default marker per corner (top 5, bottom 1); fresh Main Dock at 1 |
 | t58 | [19d] every dock alike: fresh install's Main Dock, removing it, "Add a Dock", template then Location (+40 when taken; Copy skips it), the empty-dock placeholder, wording |
+| t59 | [19e] an always-visible dock's gaps belong to its buttons (rows, columns, Button Gaps); outside still reaches Steam; giving way to the bottom bar; a click in a gap presses the nearer button |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
-t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c.)
+t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)
 
 Since 19d every dock is an entry in the `docks` list. Older tests still describe their docks the old way (the
 first dock's options at the top level, with its built-in Quick Access / keyboard / scroll buttons, plus

@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
   console.log("closed panel bars:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content .dlg")).map((f) => f.getAttribute("aria-label")))), "other buttons:", JSON.stringify(await btns()));
   const click = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button.bi")).filter((x) => x.textContent.includes(t)); b[b.length - 1].click(); }, t);
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]')?.click()); await p.waitForTimeout(400); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
-  console.log("Dock bar now:", await p.evaluate(() => Array.from(document.querySelectorAll("#content .dlg")).map((f) => f.getAttribute("aria-label")).find((x) => /Dock/.test(x)))); await click("Appearance, Location and Customization"); await p.waitForTimeout(400);
+  console.log("Dock bar now:", await p.evaluate(() => Array.from(document.querySelectorAll("#content .dlg")).map((f) => f.getAttribute("aria-label")).find((x) => /Dock/.test(x))));
   const all = await btns(); const order = all.filter((x) => /Remove This Button|Add a Custom Button/.test(x));
   console.log("button order (last should be Add):", order.length, order[order.length - 1]);
   await mountPanel(); await p.waitForTimeout(100);

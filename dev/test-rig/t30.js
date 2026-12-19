@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   await p.evaluate(() => { window.__mount(); const c = document.getElementById("content"); c.style.top = "0px"; c.style.width = "320px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]')?.click()); await p.waitForTimeout(400); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Appearance, Location and Customization")); b[b.length - 1].click(); }); await p.waitForTimeout(400); await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Custom Buttons")); b[b.length - 1].click(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).filter((x) => x.textContent.includes("Custom Buttons")); b[b.length - 1].click(); }); await p.waitForTimeout(400);
   const dock = () => p.evaluate(() => Array.from(document.querySelectorAll(".ma-custom")).map((x) => x.textContent).join(""));
   const heads = () => p.evaluate(() => Array.from(document.querySelectorAll('#content .dlg[aria-label^="Move"]')).length);
   console.log("dock before:", await dock(), "| arrow buttons:", await heads());

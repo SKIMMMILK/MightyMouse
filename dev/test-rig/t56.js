@@ -29,7 +29,7 @@ const { chromium } = require("playwright");
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   console.log("descriptions, Dock open (19b: still shown):", JSON.stringify(await descs()));
 
-  await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(400); await bar("Dock Appearance"); await p.waitForTimeout(400);
+  await bar("Dock Appearance"); await p.waitForTimeout(400);
   console.log("simple view:", JSON.stringify(await appearance()));
   await setDrop("Button Layout", "column"); await p.waitForTimeout(250);
   console.log("simple view, column:", JSON.stringify(await appearance()));

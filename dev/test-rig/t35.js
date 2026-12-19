@@ -16,9 +16,8 @@ const { chromium } = require("playwright");
   console.log("after add #1:", JSON.stringify(await texts()), "| Dock 2 opened straight away (shows Show This Dock):", await has("Remove This Dock"));
   for (let i = 0; i < 2; i++) { await pickTemplate("Custom"); await p.waitForTimeout(300); }
   console.log("after 3 adds:", JSON.stringify(await texts()), "| Add still offered:", await p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi")).some((x) => x.textContent.trim() === "Add Another Dock")));
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi")).filter((x) => x.textContent.includes("Appearance, Location and Customization")); b[1].click(); }); await p.waitForTimeout(400);
-  // rename dock 2 via its Rename Dock text field (stub TextField: call onChange through React props)
-  await p.evaluate(() => { const fields = Array.from(document.querySelectorAll("#content [data-label='Rename Dock']")); const el = fields[0]; let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.label === "Rename Dock")) f = f.return; f.memoizedProps.onChange({ target: { value: "Media keys" } }); });
+    // rename dock 2 via its Rename Dock text field (stub TextField: call onChange through React props)
+  await p.evaluate(() => { const fields = Array.from(document.querySelectorAll("#content [data-label='Rename Dock']")); const el = fields[1]; /* (19e) every dock shows its Rename field: Dock 2's is the second */ let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.label === "Rename Dock")) f = f.return; f.memoizedProps.onChange({ target: { value: "Media keys" } }); });
   await p.waitForTimeout(300);
   console.log("after rename:", JSON.stringify(await texts()));
   // remove dock 3: needs two clicks

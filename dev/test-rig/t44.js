@@ -24,8 +24,7 @@ const { chromium } = require("playwright");
     console.log(`${t}: line ${shut}px under the bar when shut, ${open}px below the bar when open (after its contents)`);
   }
   await clickBar("Main Dock"); await p.waitForTimeout(400);
-  const t = "Dock Appearance, Location and Customization";
-  const shut = await p.evaluate(() => 0); await p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button.bi")).filter((x) => x.textContent.replace("▸", "").trim() === t); b[0].click(); }, t); await p.waitForTimeout(500);
+  // (19e) no "Dock Appearance, Location and Customization" group any more: the Main Dock's groups sit in its section
   console.log("lines in the panel now:", await p.evaluate(() => Array.from(document.querySelectorAll("#content div")).filter((d) => d.style.height === "1px" && d.style.background.includes("0.1")).length));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();

@@ -229,8 +229,14 @@ shape (at least 60% of the width, at most 15% of the height, touching the bottom
 things in it, not by class names. Checked twice a second, because the bar changes from page to page. To keep that
 cheap, the bar is looked for once per check (just above the bottom-centre of the screen, which anything that wide
 must cover; the middles of the dock's low buttons are tried too in case that spot lets the mouse through), and only
-dock points inside the bar are examined. Always-visible docks only take the mouse on their buttons
-(`data-passthru`), never in the gaps between them.
+dock points inside the bar are examined.
+
+**An always-visible dock and the mouse (`data-passthru`, `--ma-gap`).** The dock itself lets the mouse through to
+Steam; only its buttons take it. Each button's hit area also reaches halfway into the gap on either side (an
+invisible `::before`), so sliding the pointer across the dock never touches Steam underneath. Before 19e the gaps
+let the mouse through, and whatever Steam showed there (the search bar, in a top corner) lit up between buttons
+while panning. A click in a gap presses the nearer button. A button giving way to Steam's bottom bar lets the mouse
+through, its half-gaps included. (A roll-out dock takes the mouse over its whole capsule while rolled out.)
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
@@ -241,6 +247,10 @@ early rule made them see-through there, which hid Button Tint whenever the backd
 stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus it), so the
 slider runs from see-through on the left to solid on the right. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
 1 px). `dockUniform` makes every button in a column as wide as the widest. `dockGap` adds px to the normal gap (`GAP`).
+
+**A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
+Appearance, Custom Buttons (there is no group around them since 19e), then Remove This Dock. "Collapse <name>
+Section" (`DockCloser`) is offered at the end while one of the three groups is open.
 
 **Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only
 Button Layout, Button Tint, Apply a Stroke Around Button, Dock Backdrop and Backdrop Tint (plus All Buttons Uniform

@@ -16,8 +16,8 @@ const { chromium } = require("playwright");
   console.log("after it: arrows shut", await p.evaluate(() => !document.querySelector('#content [data-label="Arrow Tint Intensity"]')), "| Mouse Navigation still open", await p.evaluate(() => !!document.querySelector('#content .dlg[aria-label="Hide Mouse Navigation"]')));
   await hdr("Dock"); await p.waitForTimeout(450); await bar("Main Dock", true); await p.waitForTimeout(450);
   console.log("Main Dock open, its settings group shut:", JSON.stringify(await btns()));
-  await bar("Dock Appearance, Location and Customization", true); await p.waitForTimeout(450);
-  console.log("its settings group open:", JSON.stringify(await btns()));
+    await bar("Dock Location", true); await p.waitForTimeout(450); // (19e) one of the dock's own groups
+    console.log("its settings group open:", JSON.stringify(await btns()));
   console.log("long name shown as:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi")).map((x) => x.textContent.replace("▸", "").trim()).find((t) => t.startsWith("A Very")))));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();

@@ -756,7 +756,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19d";
+const BUILD = "2026-12-19e";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2715,7 +2715,19 @@ const CSS = `
 @keyframes ma-breathe{0%,100%{box-shadow:inset 0 0 0 1px rgba(150,200,255,.35),0 0 0 0 rgba(110,170,255,0)}
   50%{box-shadow:inset 0 0 0 2px rgba(160,205,255,.95),0 0 14px 4px rgba(110,170,255,.75)}}
 .ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
-[data-passthru]>.ma-btn{pointer-events:auto}
+[data-passthru]>.ma-btn{pointer-events:auto;position:relative}
+/* An always-visible dock lets the mouse through to Steam except on its buttons. Each button's hit area reaches
+   halfway into the gap on either side (--ma-gap), so sliding across the dock never touches Steam underneath
+   (which lit up between buttons); a click in a gap presses the nearer button. A button giving way to Steam's
+   bottom bar (data-yield) lets the mouse through, its half-gaps included (they inherit its pointer-events). */
+[data-passthru]>.ma-btn::before{content:"";position:absolute;top:0;bottom:0;left:calc(var(--ma-gap) / -2);
+  right:calc(var(--ma-gap) / -2)}
+[data-passthru]>.ma-btn:first-child::before{left:0}
+[data-passthru]>.ma-btn:last-child::before{right:0}
+[data-passthru][data-vertical]>.ma-btn::before{left:0;right:0;top:calc(var(--ma-gap) / -2);
+  bottom:calc(var(--ma-gap) / -2)}
+[data-passthru][data-vertical]>.ma-btn:first-child::before{top:0}
+[data-passthru][data-vertical]>.ma-btn:last-child::before{bottom:0}
 .ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
 .ma-btn.ma-empty{pointer-events:none!important;cursor:default;background:rgba(0,0,0,.6)!important;
   text-align:center;line-height:34px}
@@ -3206,6 +3218,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     "--ma-bg": `rgba(${rgb},${bgA.toFixed(2)})`,
     "--ma-hv": `rgba(${rgb},${hvA.toFixed(2)})`,
     "--ma-ring": dark ? `rgba(255,255,255,${Math.min(0.2, 0.2 * k).toFixed(2)})` : "rgba(255,255,255,0)",
+    "--ma-gap": `${GAP + s.dockGap}px`, // the space between buttons (see [data-passthru] in CSS)
   } as unknown as CSSProperties;
 
   const vertical = s.dockVertical;
@@ -3331,7 +3344,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           }}
         />
       )}
-      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"}
+      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} data-vertical={s.dockVertical ? "1" : undefined}
         data-stroke={s.dockStroke ? "1" : undefined} className={cls} style={style}>
         {customs.map((b) => (
           <button
@@ -4371,10 +4384,10 @@ const CloserButton: FC<{ label: string; onClick: () => void; bottomSeparator?: s
   </PanelSectionRow>
 );
 const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collapse All Sections" onClick={() => collapseAll()} /> : null);
-// "Collapse <dock> Section" at the end of a dock (2+ docks): only while that dock's "Dock Appearance,
-// Location and Customization" is open, as that is when the dock's settings get long.
-const DockCloser: FC<{ lookId: string; label: string; bottomSeparator?: string }> = ({ lookId, label, bottomSeparator }) =>
-  useAnyOpen((k) => k === lookId) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
+// "Collapse <dock> Section" at the end of a dock: only while one of its groups (Dock Location, Dock Appearance,
+// Custom Buttons; their ids start with `prefix`) is open, as that is when the dock's settings get long.
+const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }> = ({ prefix, label, bottomSeparator }) =>
+  useAnyOpen((k) => k.startsWith(prefix)) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
 // Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
@@ -4675,8 +4688,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
         </PanelSectionRow>
         {s.dockEnabled && (
           <>
-
-            <Collapsible title="Dock Appearance, Location and Customization" id={`${idp}look`} endLine>
+              {/* the dock's name, then its three groups (no wrapper group around them) */}
               <PanelSectionRow>
                 <TextField
                   label="Rename Dock"
@@ -5034,7 +5046,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               )}
               <CollapseGroupButton label="Collapse this Custom Buttons List" />
             </Collapsible>
-            </Collapsible>
           </>
         )}
       {/* every dock can be removed, the first one included */}
@@ -5315,7 +5326,7 @@ const Content: FC = () => {
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i} />
-            <DockCloser lookId={`dock-${d.id}-look`} label={`Collapse ${dockLabel(d, i)} Section`} />
+            <DockCloser prefix={`dock-${d.id}-`} label={`Collapse ${dockLabel(d, i)} Section`} />
           </Collapsible>
         ))}
         {s.docks.length < MAX_DOCKS && (

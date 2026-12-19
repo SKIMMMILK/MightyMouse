@@ -9,8 +9,7 @@ const { chromium } = require("playwright");
   await p.waitForTimeout(500);
   await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   const click = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace(/[▸]/g, "").trim() === t); b[b.length - 1].click(); }, t);
-  await click("Dock Appearance, Location and Customization"); await p.waitForTimeout(400);
-  const bars = await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).filter((x) => /^▸(Dock Location|Dock Appearance|Custom Buttons)$/.test(x.textContent.trim())).map((x) => {
+    const bars = await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).filter((x) => /^▸(Dock Location|Dock Appearance|Custom Buttons)$/.test(x.textContent.trim())).map((x) => {
     const r = x.getBoundingClientRect(); const box = x.parentElement.getBoundingClientRect();
     return `${x.textContent.trim()} ${x.className || x.tagName} ${Math.round(r.width / box.width * 100)}% wide, left ${Math.round(r.left - box.left)}px, h=${Math.round(r.height)}`;
   }));
