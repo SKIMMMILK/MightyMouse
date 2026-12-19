@@ -200,13 +200,15 @@ while the dock is drawn above it: buttons showed no hover and ignored clicks. Th
 against its own button rectangles at window level and, only when the event is not already going to the button,
 lights it up and calls `click()`. The first blocked event is logged (`dock blocked by ...`) naming the culprit.
 
-**Dock default positions (`DEFAULTS`, `newDock`, `SIDE_EDGE_DEFAULT`).** The defaults are chosen to interfere as
-little as possible with what Steam shows on screen, including things that only appear sometimes: the Main Dock sits
-bottom left, 240 from the side (clear of Steam's left-hand menu) and 4 from the bottom (its icons line up with the
-taskbars at default size); new docks start top right, 390 from the side and 4 from the top (clear of the top bar's
-icons and of notifications, which pop up top right), 40 lower if a dock already sits exactly there; bottom right uses
-575 (clear of the option/button prompts along the bottom). The "Distance from Side Edge" Default marker shows the
-value for the chosen corner; switching corners never changes the user's own distance.
+**Dock default positions (`DEFAULTS`, `newDock`, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`).** The defaults are
+chosen to interfere as little as possible with what Steam shows on screen, including things that only appear
+sometimes: the Main Dock sits bottom left, 240 from the side (clear of Steam's left-hand menu) and 1 from the bottom
+(its icons line up with the taskbars at default size); new docks start top right, 390 from the side and 5 from the
+top (clear of the top bar's icons and of notifications, which pop up top right), 40 lower if a dock already sits
+exactly there; bottom right uses 575 (clear of the option/button prompts along the bottom). Top corners use 5 from
+the edge and bottom corners 1 (measured on a Legion Go in December 2026, when 4 no longer lined up). Both distance
+sliders' Default markers show the value for the chosen corner; switching corners never changes the user's own
+distance. (The Main Dock's default is also in `main.py`'s `DEFAULTS`.)
 
 **Steam's bottom bar comes first (`steamBarRect`, `steamBarButtonAt`).** A dock button over one of the bottom bar's
 own buttons (confirm, back, Steam menu) fades and lets the mouse through, so those always work. The bar is found by

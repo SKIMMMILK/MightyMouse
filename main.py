@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-19b"
+BUILD = "2026-12-19c"
 
 DEFAULTS = {
     "arrows": True,
@@ -109,7 +109,7 @@ DEFAULTS = {
     "dockMode": "always",      # always | hover
     "dockAnchor": "bottomLeft",  # topRight | topLeft | bottomRight | bottomLeft
     "dockX": 240,
-    "dockY": 4,
+    "dockY": 1,                # bottom corners: 1 from the bottom (top corners: 5; see TOP_BOTTOM_DEFAULT)
     "rollDir": "down",         # down | up | left | right
     "rollDelay": 1000,
     "zoneW": 120,

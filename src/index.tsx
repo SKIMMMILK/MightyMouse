@@ -459,7 +459,7 @@ const DEFAULTS: Settings = {
   dockMode: "always",
   dockAnchor: "bottomLeft",
   dockX: 240, // clear of Steam's left-hand menu
-  dockY: 4,
+  dockY: 1, // TOP_BOTTOM_DEFAULT for the bottom corners (also in main.py)
   rollDir: "down",
   rollDelay: 1000,
   zoneW: 120,
@@ -537,10 +537,14 @@ function updateDock(index: number, patch: Partial<DockCfg>) {
 }
 // A new extra dock: shown, no buttons yet (it appears once it has one), in a different corner than
 // the first dock so they do not sit on top of each other.
-// Where a new dock (docks 2-4) starts: top right, 390 from the side, 4 from the top. If a dock already
-// sits exactly there, the new one goes 40 lower (44, then 84...); a dock the user has moved does not count.
+// The usual Distance from Top/Bottom Edge for each corner, shown as the slider's Default marker (and what its
+// reset goes back to), measured on a Legion Go so the dock's buttons line up with Steam's bars: 5 from the top,
+// 1 from the bottom. Switching corners keeps the user's distance; only the marker moves.
+const TOP_BOTTOM_DEFAULT: Record<Anchor, number> = { topLeft: 5, topRight: 5, bottomLeft: 1, bottomRight: 1 };
+// Where a new dock (docks 2-4) starts: top right, 390 from the side, 5 from the top. If a dock already
+// sits exactly there, the new one goes 40 lower (45, then 85...); a dock the user has moved does not count.
 const NEW_DOCK_X = 390;
-const NEW_DOCK_Y = 4;
+const NEW_DOCK_Y = TOP_BOTTOM_DEFAULT.topRight;
 const NEW_DOCK_STEP = 40;
 // The usual Distance from Side Edge for each corner, shown as the slider's Default marker (and what
 // its reset goes back to). Switching corners keeps the user's distance; only the marker moves.
@@ -780,7 +784,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19b";
+const BUILD = "2026-12-19c";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4784,7 +4788,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 </PanelSectionRow>
                 <PanelSectionRow>
                   <TickSlider
-                    tick={4}
+                    tick={TOP_BOTTOM_DEFAULT[s.dockAnchor] ?? 5}
                     label={
                       // on one line this long name left the number room for one digit ("1...")
                       <>
