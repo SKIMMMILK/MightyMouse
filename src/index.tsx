@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19f";
+const BUILD = "2026-12-19g";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2732,8 +2732,8 @@ function otherSteamWindows(main: Window): Window[] {
 const CSS = `
 [data-ma-root]{position:fixed;left:0;top:0;right:auto;bottom:auto;width:0;height:0;margin:0;padding:0;
   border:0;background:transparent;overflow:visible;color:inherit}
-.ma-btn{width:40px;height:34px;padding:0;border:none;border-radius:6px;color:#fff;
-  font-size:20px;line-height:34px;cursor:pointer;background:var(--ma-bg);
+.ma-btn{width:40px;height:var(--ma-h,34px);padding:0;border:none;border-radius:6px;color:#fff;
+  font-size:20px;line-height:var(--ma-h,34px);cursor:pointer;background:var(--ma-bg);
   box-shadow:inset 0 0 0 1px var(--ma-ring);transition:background .15s ease}
 .ma-ghost .ma-btn{background:transparent;box-shadow:none}
 .ma-btn:hover,.ma-btn[data-hot]{background:var(--ma-hv)}
@@ -2763,7 +2763,7 @@ const CSS = `
 [data-passthru][data-catch]:not([data-giving]){pointer-events:auto!important}
 .ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
 .ma-btn.ma-empty{pointer-events:none!important;cursor:default;background:rgba(0,0,0,.6)!important;
-  text-align:center;line-height:34px}
+  text-align:center;line-height:var(--ma-h,34px)}
 [data-stroke]>.ma-btn{position:relative}
 [data-stroke]>.ma-btn::after{content:"";position:absolute;inset:0;border:1.5px solid currentColor;border-radius:inherit;pointer-events:none}
 .ma-clock{border:none;padding:0;background:transparent;cursor:pointer;
@@ -2802,8 +2802,11 @@ const EDGE_GAP = 4;
 
 // Where the dock's hover zone sits, from the corner/offset settings and the window size.
 function layout(s: DockCfg, win: Window) {
-  const W = win.innerWidth;
-  const H = win.innerHeight;
+  // the window's exact size: innerWidth / innerHeight are rounded to whole CSS pixels, which on a fractional
+  // screen scale puts everything measured from the right or bottom edge slightly off (see "Whole screen pixels")
+  const vv = win.visualViewport;
+  const W = vv?.width || win.innerWidth;
+  const H = vv?.height || win.innerHeight;
   const right = s.dockAnchor.endsWith("Right");
   const top = s.dockAnchor.startsWith("top");
   const zl = right ? W - s.dockX - s.zoneW : s.dockX;
@@ -3254,6 +3257,17 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   if (!win || !s.dockEnabled || (empty && !peeking)) return null;
 
   const L = layout(s, win);
+  // Whole screen pixels. Steam's screen scale is often fractional (1.46 on a Legion Go), so plain CSS sizes put a
+  // dock's edges between screen pixels; the browser then redraws hovered buttons unevenly (short lines in the
+  // button's colour near the pointer, seen in top corners) and rounds hit-testing at the edges differently from the
+  // dock's own checks. So every size, gap, padding and position is rounded to whole screen pixels (px; an offset
+  // from the right or bottom edge with fromEnd), and the dock is drawn on its own layer (willChange below).
+  const dpr = win.devicePixelRatio || 1;
+  const px = (v: number) => Math.round(v * dpr) / dpr;
+  const fromEnd = (total: number, v: number) => total - px(total - v);
+  const bH = px(BTN_H);
+  const gapPx = px(GAP + s.dockGap);
+  const line = px(1); // one screen pixel (the backdrop's border)
   const dark = s.dockShade === "dark";
   const k = s.dockIntensity / 100;
   const bgA = dark ? 0.8 * k : 0.32 * k;
@@ -3263,7 +3277,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     "--ma-bg": `rgba(${rgb},${bgA.toFixed(2)})`,
     "--ma-hv": `rgba(${rgb},${hvA.toFixed(2)})`,
     "--ma-ring": dark ? `rgba(255,255,255,${Math.min(0.2, 0.2 * k).toFixed(2)})` : "rgba(255,255,255,0)",
-    "--ma-gap": `${GAP + s.dockGap}px`, // the space between buttons (see [data-passthru] in CSS)
+    "--ma-gap": `${gapPx}px`, // the space between buttons (see [data-passthru] in CSS)
+    "--ma-h": `${bH}px`, // button height, in whole screen pixels
   } as unknown as CSSProperties;
 
   const vertical = s.dockVertical;
@@ -3274,40 +3289,42 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     display: "flex",
     flexDirection: vertical ? "column" : "row",
     alignItems: vertical ? cross : undefined,
-    gap: GAP + s.dockGap,
+    gap: gapPx,
     zIndex: 2147483647,
     // an always-visible dock is see-through for the mouse except on its buttons (data-passthru), so the
     // gaps between them, and buttons giving way to Steam's bar, let clicks reach Steam underneath
     pointerEvents: hover ? "auto" : "none",
   };
-  const widths: number[] = customs.map((b) => customW(b));
-  if (empty) widths.push(EMPTY_DOCK_W);
+  const widths: number[] = customs.map((b) => px(customW(b)));
+  if (empty) widths.push(px(EMPTY_DOCK_W));
   const nBtn = widths.length;
   // "All Buttons Uniform Width" (vertical column): every button shape as wide as the widest one
   const uniformW = vertical && s.dockUniform && nBtn ? Math.max(...widths) : 0;
-  const btnW = (w: number) => (uniformW ? { width: uniformW } : w === BTN_W ? undefined : { width: w });
+  const btnW = (w: number) => ({ width: uniformW || w }); // w already in whole screen pixels
   // "Dock Backdrop": the capsule behind the buttons, in its own tint and transparency
   const bdA = Math.max(0, Math.min(1, 1 - s.backdropTransparency / 100));
   const backdrop: CSSProperties = s.dockBackdrop
     ? {
         background: s.backdropShade === "light" ? `rgba(92,98,110,${bdA.toFixed(2)})` : `rgba(14,16,21,${bdA.toFixed(2)})`,
-        border: `1px solid rgba(255,255,255,${(0.14 * bdA).toFixed(3)})`,
-        boxShadow: `0 4px 14px rgba(0,0,0,${(0.45 * bdA).toFixed(3)})`,
+        // its outline is drawn inside its edge (an inset shadow, one screen pixel), not as a border: a border's
+        // width is rounded to whole CSS pixels (1.46 screen pixels at a 1.46 scale) and pushed the buttons
+        // half a screen pixel off
+        boxShadow: `inset 0 0 0 ${line}px rgba(255,255,255,${(0.14 * bdA).toFixed(3)}), 0 4px 14px rgba(0,0,0,${(0.45 * bdA).toFixed(3)})`,
         borderRadius: CAP_RADIUS, // the same for a row and a column
       }
     : {};
   // capsule padding above / below the buttons, and at the sides (along / across the dock, see CAP_PAD_ALONG)
-  const padTop = vertical ? CAP_PAD_ALONG : CAP_PAD_ACROSS;
-  const padSide = vertical ? CAP_PAD_ACROSS : CAP_PAD_ALONG;
+  const padTop = px(vertical ? CAP_PAD_ALONG : CAP_PAD_ACROSS);
+  const padSide = px(vertical ? CAP_PAD_ACROSS : CAP_PAD_ALONG);
 
   if (!hover) {
     // with a backdrop the buttons stay exactly where they were: the capsule grows out around them
-    const dy = s.dockBackdrop ? padTop + 1 : 0; // + the capsule's 1 px border
-    const dx = s.dockBackdrop ? padSide + 1 : 0;
-    if (L.top) style.top = s.dockY - dy;
-    else style.bottom = s.dockY - dy;
-    if (L.right) style.right = s.dockX - dx;
-    else style.left = s.dockX - dx;
+    const dy = s.dockBackdrop ? padTop : 0;
+    const dx = s.dockBackdrop ? padSide : 0;
+    if (L.top) style.top = px(s.dockY - dy);
+    else style.bottom = fromEnd(L.H, s.dockY - dy);
+    if (L.right) style.right = fromEnd(L.W, s.dockX - dx);
+    else style.left = px(s.dockX - dx);
     if (s.dockBackdrop) {
       style = {
         ...style,
@@ -3320,9 +3337,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   } else {
     // A row (or column) inside a capsule, centred on the hover spot.
     const pw = vertical
-      ? (uniformW || Math.max(...widths)) + CAP_PAD_ACROSS * 2
-      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_ALONG * 2;
-    const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_ALONG * 2 : BTN_H + CAP_PAD_ACROSS * 2;
+      ? (uniformW || Math.max(...widths)) + padSide * 2
+      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * gapPx + padSide * 2;
+    const ph = vertical ? nBtn * bH + (nBtn - 1) * gapPx + padTop * 2 : bH + padTop * 2;
     const cx = (L.zl + L.zr) / 2;
     const cy = (L.zt + L.zb) / 2;
     const clampX = (v: number) => Math.min(Math.max(v, 4), L.W - pw - 4);
@@ -3348,11 +3365,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       transition: `clip-path .25s ease, opacity .2s ease, visibility 0s linear ${open || shown ? 0 : 0.25}s`,
     };
     if (s.rollDir === "down" || s.rollDir === "up") {
-      style.left = clampX(cx - pw / 2);
-      style.top = s.rollDir === "down" ? L.zb + EDGE_GAP : L.zt - EDGE_GAP - ph;
+      style.left = px(clampX(cx - pw / 2));
+      style.top = px(s.rollDir === "down" ? L.zb + EDGE_GAP : L.zt - EDGE_GAP - ph);
     } else {
-      style.top = clampY(cy - ph / 2);
-      style.left = s.rollDir === "right" ? L.zr + EDGE_GAP : L.zl - EDGE_GAP - pw;
+      style.top = px(clampY(cy - ph / 2));
+      style.left = px(s.rollDir === "right" ? L.zr + EDGE_GAP : L.zl - EDGE_GAP - pw);
     }
   }
 
@@ -3361,7 +3378,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     ...style,
     // Dock Size: scaled from the corner the dock is anchored to (or, in hover mode, from the side facing
     // the hover spot), so a bigger dock grows away from its anchor and never over the screen edge.
-    transform: `translateX(${menuShift}px)${s.dockScale !== 100 ? ` scale(${s.dockScale / 100})` : ""}`,
+    transform: `translateX(${px(menuShift)}px)${s.dockScale !== 100 ? ` scale(${s.dockScale / 100})` : ""}`,
+    willChange: "transform", // its own layer: redrawn on its own, not with whatever Steam redraws underneath
     transformOrigin: hover
       ? { down: "center top", up: "center bottom", right: "left center", left: "right center" }[s.rollDir]
       : `${/Right/.test(s.dockAnchor) ? "right" : "left"} ${/^top/.test(s.dockAnchor) ? "top" : "bottom"}`,
@@ -3396,7 +3414,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           <button
             key={b.id}
             className={`ma-btn ma-custom${breathing === b.id || wholeDock ? " ma-breathe" : ""}`}
-            style={btnW(customW(b)) ?? { width: customW(b) }}
+            style={btnW(px(customW(b)))}
             title={b.action ? customLabel(b) : comboLabel(b.keys)}
             onMouseDown={noFocus}
             onClick={() => {
@@ -3408,7 +3426,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           </button>
         ))}
         {empty && (
-          <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(EMPTY_DOCK_W) ?? { width: EMPTY_DOCK_W }}>
+          <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(px(EMPTY_DOCK_W))}>
             {EMPTY_DOCK_TEXT}
           </div>
         )}
@@ -4434,6 +4452,24 @@ const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collaps
 // Custom Buttons; their ids start with `prefix`) is open, as that is when the dock's settings get long.
 const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }> = ({ prefix, label, bottomSeparator }) =>
   useAnyOpen((k) => k.startsWith(prefix)) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
+// Keeps `el` where it is on screen for `ms` while things above it change height (siblings closing), by scrolling
+// its scrolling container along; so the bar just clicked stays under the pointer instead of the panel jumping.
+function keepInPlace(el: HTMLElement | null, ms: number) {
+  const w = el?.ownerDocument.defaultView;
+  if (!el || !w) return;
+  let sc: HTMLElement | null = el.parentElement;
+  while (sc && !(/(auto|scroll)/.test(w.getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+  const scroller = sc ?? (el.ownerDocument.scrollingElement as HTMLElement | null);
+  if (!scroller) return;
+  const y0 = el.getBoundingClientRect().top;
+  const end = Date.now() + ms;
+  const step = () => {
+    const dy = el.getBoundingClientRect().top - y0;
+    if (Math.abs(dy) > 0.5) scroller.scrollTop += dy;
+    if (Date.now() < end) w.requestAnimationFrame(step);
+  };
+  w.requestAnimationFrame(step);
+}
 // Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
@@ -4514,7 +4550,12 @@ const Collapsible: FC<{
       const n = f(o);
       if (n) openGroups.add(key);
       else openGroups.delete(key);
-      if (n && !o && closes?.length) window.setTimeout(() => collapseAll((k) => closes.includes(k)), 0);
+      if (n && !o && closes?.length) {
+        window.setTimeout(() => {
+          keepInPlace(rowRef.current, 500); // the siblings close (0.3 s) above or below: this bar stays put
+          collapseAll((k) => closes.includes(k));
+        }, 0);
+      }
       return n;
     });
   useSafeEffect(() => {
@@ -4533,6 +4574,7 @@ const Collapsible: FC<{
   // shut section, an open one ends with its own last row's line.
   const barRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null); // a nested group's bar (see keepInPlace)
   // Steam's normal gap between sections looks too big under a row of shut sections. The real spacing
   // is measured on screen and the next section pulled up, so the space after this section's line
   // matches the space between its title and its bar (whatever sizes Steam and CSS themes use).
@@ -4615,7 +4657,7 @@ const Collapsible: FC<{
     </span>
   );
   const nestedRow = nested ? (
-    <div style={{ padding: "3px 0" }}>
+    <div ref={rowRef} style={{ padding: "3px 0" }}>
       <DialogButton
         onClick={() => setOpen((o) => !o)}
         style={{ width: "100%", minWidth: 0, minHeight: 0, padding: "5px 12px", lineHeight: "20px" }}
@@ -4887,7 +4929,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     <PanelSectionRow>
                       <ToggleField
                         label="Button Shape Only on Hover"
-                        description="Blends in with the bar until you point at it"
+                        description="Blends in with the bar until you point at it (Just like official Steam buttons on the taskbar)"
                         checked={s.dockGhost}
                         onChange={(v) => upd({ dockGhost: v })}
                       />

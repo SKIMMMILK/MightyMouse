@@ -110,6 +110,7 @@ Older tests are named by number only; the label in brackets is the build round t
 | t58 | [19d] every dock alike: fresh install's Main Dock, removing it, "Add a Dock", template then Location (+40 when taken; Copy skips it), the empty-dock placeholder, wording |
 | t59 | [19e/19f] dock gaps: bridged with Button Gaps at 0, mouse through with wider gaps, a backdrop takes the mouse (not while giving way to the bottom bar); a click in a small gap presses the nearer button |
 | t60 | [19f] matching Home icons (Steam-like stand-in), Top Left default 310, one dock group open at a time, docks back on top after a cover over the middle of the screen |
+| t61 | [19g] at a 1.46 screen scale every dock edge lands on a whole screen pixel (rows, columns, all corners, backdrop, rolled out); an opened dock group's bar stays put while the others close |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

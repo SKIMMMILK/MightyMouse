@@ -254,6 +254,18 @@ mouse, except while a button gives way to Steam's bottom bar (`data-giving`), so
 giving way lets the mouse through, its half-gaps included. (A roll-out dock takes the mouse over its whole capsule
 while rolled out.)
 
+**Whole screen pixels (`px`, `fromEnd` in `Dock`; `layout`).** Steam's screen scale is often fractional: a real log
+from a Legion Go showed devicePixelRatio 1.46, a top dock's button at 4.998 px from the top and 39.99 x 33.99 px in
+size, i.e. every edge between screen pixels. Hovered buttons then showed short lines in their own colour near the
+pointer, in top corners (the browser redrawing the half-covered pixels unevenly), and hit-testing at the edges
+disagreed with the dock's own checks (Steam's search field got the mouse at a button's edge). Since 19g every dock
+size, gap, padding and position is rounded to whole screen pixels, distances from the right/bottom edge are measured
+from the window's exact size (`visualViewport`, not the rounded `innerWidth`), the backdrop's outline is an inset
+shadow (a 1 px border is rounded to a whole CSS pixel, 1.46 screen pixels, and shifted the buttons half a pixel),
+and each dock is drawn on its own layer (`willChange`). Measured at 1.46 (t61): every edge within 0.14 of a screen
+pixel, against up to 0.5 before. Dock Size other than 100 % scales the dock as a whole and can put edges between
+pixels again.
+
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
 switched on. Its shape is defined once for rows and columns alike (`CAP_PAD_ALONG`, `CAP_PAD_ACROSS`, `CAP_RADIUS`:
@@ -266,7 +278,8 @@ slider runs from see-through on the left to solid on the right. The outline (`do
 
 **A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
 Appearance, Custom Buttons (there is no group around them since 19e; only one of the three is open at a time,
-`Collapsible` `closes`), then Remove This Dock. "Collapse <name>
+`Collapsible` `closes`; the bar just clicked stays where it is on screen while the others close, `keepInPlace`), then
+Remove This Dock. "Collapse <name>
 Section" (`DockCloser`) is offered at the end while one of the three groups is open.
 
 **Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only
