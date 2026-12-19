@@ -58,6 +58,12 @@ const { chromium } = require("playwright");
   console.log("after Collapse Dock 1 Section, opened again:", await inner());
   await click("Dock Appearance"); await p.waitForTimeout(450);
   console.log("advanced settings after all that:", (await has("Hide Advanced Appearance Settings")) ? "still shown" : "hidden");
+  // 19i: one dock section open at a time
+  const docksOpen = () => p.evaluate(() => Array.from(document.querySelectorAll("#content button")).filter((x) => /^▸Dock \d/.test(x.textContent.trim()) && x.querySelector("span")?.style.transform === "rotate(90deg)").map((x) => x.textContent.replace("▸", "").trim()).join(", ") || "none");
+  await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(450);
+  console.log("dock sections open:", await docksOpen());
+  await click("Dock 2"); await p.waitForTimeout(500);
+  console.log("after opening Dock 2:", await docksOpen());
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();

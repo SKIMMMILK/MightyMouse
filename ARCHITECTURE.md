@@ -291,8 +291,11 @@ slider runs from see-through on the left to solid on the right. The outline (`do
 Appearance, Custom Buttons (there is no group around them since 19e; only one of the three is open at a time,
 `Collapsible` `closes`), then Remove This Dock. "Collapse <name> Section" (`DockCloser`) is offered at the end while
 one of the three groups is open. When the group above closes, the panel moves up naturally, but the bar just clicked
-never goes above the top of the scrolling area: it stops there (`stopAtTop`; 19g kept it fixed in place instead,
-19h went back to the natural movement at the user's request, with only this limit). Shutting any group also shuts
+never goes higher than two of its own heights below the top of the scrolling area: it stops there, so the bar
+above it stays in view (`stopAtTop`; 19g kept it fixed in place instead, 19h went back to the natural movement at
+the user's request and stopped at the very top, 19i two bar heights down). Dock sections work the same way since
+19i: only one dock section is open at a time (each dock's bar `closes` the others, which also shuts their groups),
+and the opened dock's bar stops the same way. Shutting any group also shuts
 the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
 or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
 is not a group (`advancedShown`), so it stays as the user left it.

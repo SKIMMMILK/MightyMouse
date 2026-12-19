@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19h";
+const BUILD = "2026-12-19i";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4557,8 +4557,9 @@ const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collaps
 const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }> = ({ prefix, label, bottomSeparator }) =>
   useAnyOpen((k) => k.startsWith(prefix)) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
 // While things above `el` shrink (siblings closing) for `ms`, the panel moves up naturally, but `el` never goes
-// above the top of its scrolling area: once it reaches the top it stops there (its scrolling container is scrolled
-// back by the rest). So a group opened under a long open one ends with its own bar at the top, on screen.
+// higher than two of its own heights below the top of its scrolling area: there it stops (its scrolling container is
+// scrolled back by the rest). So a group opened under a long open one ends with its bar near the top, with the bar
+// above it (or a bit of what is above) still in view.
 function stopAtTop(el: HTMLElement | null, ms: number) {
   const w = el?.ownerDocument.defaultView;
   if (!el || !w) return;
@@ -4569,8 +4570,9 @@ function stopAtTop(el: HTMLElement | null, ms: number) {
   if (!scroller) return;
   const end = Date.now() + ms;
   const step = () => {
-    const top = scroller === page ? 0 : scroller.getBoundingClientRect().top;
-    const over = top - el.getBoundingClientRect().top; // how far the bar is above the top
+    const r = el.getBoundingClientRect();
+    const top = (scroller === page ? 0 : scroller.getBoundingClientRect().top) + 2 * r.height;
+    const over = top - r.top; // how far the bar is above its stopping point
     if (over > 0.5) scroller.scrollTop -= over;
     if (Date.now() < end) w.requestAnimationFrame(step);
   };
@@ -4667,7 +4669,7 @@ const Collapsible: FC<{
       else openGroups.delete(key);
       if (n && !o && closes?.length) {
         window.setTimeout(() => {
-          stopAtTop(rowRef.current, 600); // the siblings close (0.3 s): the panel moves up, this bar stops at the top
+          stopAtTop(rowRef.current, 600); // the siblings close (0.3 s): the panel moves up, this bar stops near the top
           collapseAll((k) => closes.includes(k));
         }, 0);
       }
@@ -4689,7 +4691,7 @@ const Collapsible: FC<{
   // shut section, an open one ends with its own last row's line.
   const barRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null); // a nested group's bar (see stopAtTop)
+  const rowRef = useRef<HTMLDivElement>(null); // the bar of a nested or plain group (see stopAtTop)
   // Steam's normal gap between sections looks too big under a row of shut sections. The real spacing
   // is measured on screen and the next section pulled up, so the space after this section's line
   // matches the space between its title and its bar (whatever sizes Steam and CSS themes use).
@@ -4786,6 +4788,7 @@ const Collapsible: FC<{
     <>
       {headerRow ?? nestedRow ?? (
       <div
+        ref={rowRef}
         onMouseEnter={onHover && (() => onHover(true))}
         onMouseLeave={onHover && (() => onHover(false))}
         onFocus={onHover && (() => onHover(true))}
@@ -5537,6 +5540,7 @@ const Content: FC = () => {
             key={d.id}
             title={dockLabel(d, i)}
             id={`dock-${d.id}`}
+            closes={s.docks.filter((o) => o.id !== d.id).map((o) => `dock-${o.id}`)} // one dock open at a time
             endLine
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >

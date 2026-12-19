@@ -1,7 +1,7 @@
 // 19g: on a fractional screen scale (1.46, as on a Legion Go) every dock edge lands on a whole screen pixel: rows
 // and columns, all corners, with a backdrop, rolled out.
-// 19h: an opened dock group's bar moves up with the panel as the group above it closes, but stops at the top of the
-// screen (it used to stay put).
+// 19h/19i: an opened dock group's bar moves up with the panel as the group above it closes, but stops two bar heights below the top
+// of the screen (19i; 19h stopped at the very top) (it used to stay put).
 const { chromium } = require("playwright");
 const DPR = 1.46;
 (async () => {
@@ -36,10 +36,10 @@ const DPR = 1.46;
   const scrollBarTo = async (t, y) => { const y0 = await barTop(t); await p.evaluate((v) => window.scrollTo(0, v), y0 + await p.evaluate(() => scrollY) - y); await p.waitForTimeout(200); };
   await p.evaluate(() => window.__openBar("Dock Appearance")); await p.waitForTimeout(450);
   await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === "Advanced Appearance Settings").click()); await p.waitForTimeout(400);
-  await scrollBarTo("Custom Buttons", 40); // near the top: the closing group above is taller than that
+  await scrollBarTo("Custom Buttons", 130); // near the top: the closing group above would take it past its stopping point
   let before = await barTop("Custom Buttons");
   await clickBar("Custom Buttons"); await p.waitForTimeout(900);
-  console.log(`Custom Buttons bar on screen before opening it: ${Math.round(before)} px, after Dock Appearance (above, tall) closed: ${Math.round(await barTop("Custom Buttons"))} px (top of the screen: 0)`);
+  console.log(`Custom Buttons bar on screen before opening it: ${Math.round(before)} px, after Dock Appearance (above, tall) closed: ${Math.round(await barTop("Custom Buttons"))} px (stops two bar heights below the top of the screen)`);
   // a short group above closing: the opened bar just moves up with the panel, as before 19g
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200);
   await clickBar("Dock Location"); await p.waitForTimeout(600);
