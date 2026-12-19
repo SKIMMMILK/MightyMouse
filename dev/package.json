@@ -5,7 +5,8 @@
   "scripts": {
     "test": "bash test-rig/run-all.sh",
     "bench": "node test-rig/build.js && node test-rig/bench.js",
-    "typecheck": "bash typecheck/typecheck.sh"
+    "typecheck": "bash typecheck/typecheck.sh",
+    "check-backend": "python3 backend/settings_check.py"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

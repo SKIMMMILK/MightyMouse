@@ -224,7 +224,7 @@ const ShortcutIcon: FC<{ id: string }> = ({ id }) => {
 
 // label: the text on the dock button; option: the text in the Action list.
 const SHORTCUTS: { id: string; label: string; option: string; group: string; run: (doc?: Document) => void }[] = [
-  // the first dock's own buttons, available on any dock
+  // dock essentials, available on any dock
   { id: "scroll-left", label: "‹", option: "Scroll Row Left", group: "Dock", run: (doc) => scrollRow(doc, -1) },
   { id: "scroll-right", label: "›", option: "Scroll Row Right", group: "Dock", run: (doc) => scrollRow(doc, 1) },
   { id: "qam", label: "···", option: "Quick Access Menu (···)", group: "Dock", run: (doc) => toggleQam(doc ?? mainDocument()) },
@@ -386,45 +386,18 @@ type ChordAction = "menu" | "qam" | "esc" | "custom" | "empty";
 type Settings = {
   arrows: boolean; // hover arrows on game rows
   arrowsAll: boolean; // arrows on every scrollable row on screen, not only the hovered one
-  docksAll: boolean; // "Show Any/All Docks": with more than one dock, off hides every dock and its settings
+  docksAll: boolean; // "Turn on Docks": off hides every dock and its settings
+  docks: DockCfg[]; // every dock (at most MAX_DOCKS), in the panel's order; see "docks" below
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
   autoOskWeb: boolean; // the click-a-text-field keyboard also works in Steam's web browser
-  dockEnabled: boolean; // master switch for the whole dock
-  dockOsk: boolean; // dock button that opens the on-screen keyboard
   autoOsk: boolean; // clicking a text field with the mouse opens the on-screen keyboard
   arrowShade: "dark" | "light"; // tint of the arrows on game rows
   arrowIntensity: number; // 0-100
-  dockIntensity: number; // 0-100
   arrowFlush: boolean; // arrows sit flush against the row / screen edge (no gap)
   arrowFixed: boolean; // every row arrow the same (achievement-row) size, whatever the row's height
   gameArrowOffset: number; // px: moves the main game row's arrows up (+, slider right) or down (-)
   gameArrowHeight: number; // %: height of the main game row's arrows (ignored when arrowFixed)
   clockButton: boolean; // invisible button over the top-bar clock that opens the QAM
-  customButtons: CustomButton[]; // extra dock buttons that send key presses
-  dockArrows: boolean; // left/right buttons in the dock
-  qamButton: boolean; // "···" button in the dock
-  dockGhost: boolean; // dock buttons only show their shape on hover
-  dockShade: "dark" | "light"; // "Button Tint" (the same with or without the backdrop)
-  dockMode: "always" | "hover";
-  dockAnchor: Anchor;
-  dockX: number;
-  dockY: number;
-  rollDir: RollDir;
-  rollDelay: number; // ms before the dock rolls back up
-  zoneW: number; // hover zone size
-  zoneH: number;
-  showZone: boolean; // outline the hover zone (for positioning)
-  dockName: string; // the user's name for this dock ("" = "Main Dock" for the first dock, "Dock N" for the others)
-  dockVertical: boolean; // buttons in a column instead of a row
-  dockAlign: DockAlign; // column only: buttons lined up on the left, centre or right
-  dockScale: number; // size of this dock's buttons in % (100 = normal)
-  dockGap: number; // "Button Gaps": extra space between this dock's buttons in px (0 = the normal gap)
-  dockBackdrop: boolean; // "Dock Backdrop": a capsule behind the buttons (rolled out or always visible)
-  backdropShade: "dark" | "light"; // "Backdrop Tint"
-  backdropTransparency: number; // in % (0 = solid); the panel shows it flipped, as "Backdrop Opacity" (100 - this)
-  dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
-  dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
-  extraDocks: ExtraDock[]; // docks 2-4: the same options as the first dock, each with its own buttons
   chordLmrAction: ChordAction; // what Left + Right + Wheel click does
   chordLmrKeys: string[]; // keys pressed when that action is "custom"
   chordSideAction: ChordAction; // what Back + Forward side buttons do
@@ -434,11 +407,37 @@ type Settings = {
   holdMs: number;
 };
 
+// ---- dock defaults (used by DEFAULTS below; the rest of the docks code is under "docks") ----
+// The usual Distance from Top/Bottom Edge for each corner, shown as the slider's Default marker (and what its
+// reset goes back to), measured on a Legion Go so the dock's buttons line up with Steam's bars: 5 from the top,
+// 1 from the bottom. Switching corners keeps the user's distance; only the marker moves.
+const TOP_BOTTOM_DEFAULT: Record<Anchor, number> = { topLeft: 5, topRight: 5, bottomLeft: 1, bottomRight: 1 };
+// The usual Distance from Side Edge for each corner (Default marker / reset, as above). Left corners: clear of
+// Steam's left-hand menu. Top right: clear of the top bar's icons. Bottom right: clear of the button prompts.
+const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 240, bottomLeft: 240, topRight: 390, bottomRight: 575 };
+// A dock added to a corner starts at that corner's defaults; if a dock already sits exactly there, the new one
+// goes 40 further from the top/bottom edge (then 80...). A dock the user has moved does not count.
+const NEW_DOCK_STEP = 40;
+// Options a dock starts with (and that fill in any option a saved dock lacks).
+const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
+  dockEnabled: true, customButtons: [], dockGhost: true, dockShade: "light", dockIntensity: 50,
+  dockMode: "always", dockAnchor: "topRight", dockX: SIDE_EDGE_DEFAULT.topRight, dockY: TOP_BOTTOM_DEFAULT.topRight,
+  rollDir: "down", rollDelay: 1000, zoneW: 120, zoneH: 40, showZone: false, dockName: "", dockVertical: false,
+  dockAlign: "start", dockScale: 100, dockGap: 0, dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8,
+  dockUniform: false, dockStroke: false,
+};
+// The dock a fresh install starts with (also in main.py): bottom left, Home, Library, Quick Access, Keyboard.
+const MAIN_DOCK: DockCfg = {
+  ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "dark", dockIntensity: 5,
+  dockAnchor: "bottomLeft", dockX: SIDE_EDGE_DEFAULT.bottomLeft, dockY: TOP_BOTTOM_DEFAULT.bottomLeft,
+  customButtons: ["home", "library", "qam", "osk"].map((action) => ({ id: action, label: "", keys: [], action })),
+};
 // Default values, used until the backend answers and for any key a saved file lacks.
 const DEFAULTS: Settings = {
   arrows: true,
   arrowsAll: false,
   docksAll: true,
+  docks: [MAIN_DOCK], // until the backend answers; a fresh install gets the same from main.py
   middleDrag: true,
   autoOskWeb: true,
   arrowShade: "dark",
@@ -448,34 +447,6 @@ const DEFAULTS: Settings = {
   gameArrowOffset: 0,
   gameArrowHeight: 100,
   clockButton: true,
-  customButtons: [],
-  dockEnabled: true,
-  dockArrows: true,
-  qamButton: true,
-  dockOsk: true,
-  dockGhost: true,
-  dockShade: "dark",
-  dockIntensity: 5,
-  dockMode: "always",
-  dockAnchor: "bottomLeft",
-  dockX: 240, // clear of Steam's left-hand menu
-  dockY: 1, // TOP_BOTTOM_DEFAULT for the bottom corners (also in main.py)
-  rollDir: "down",
-  rollDelay: 1000,
-  zoneW: 120,
-  zoneH: 40,
-  showZone: false,
-  dockName: "",
-  dockVertical: false,
-  dockAlign: "start",
-  dockScale: 100,
-  dockGap: 0,
-  dockBackdrop: false,
-  backdropShade: "dark",
-  backdropTransparency: 8,
-  dockUniform: false,
-  dockStroke: false,
-  extraDocks: [],
   chordEnabled: true,
   chordLmrAction: "menu",
   chordLmrKeys: [],
@@ -502,100 +473,91 @@ const listeners = new Set<() => void>();
 
 // Applies a settings change immediately in the UI, then saves it through the backend.
 // ---------- docks ----------
-// The first dock's options are the top-level settings (as before); docks 2-4 live in extraDocks with the
-// same option names, so one component draws any dock and one settings block edits any dock.
-const DOCK_KEYS = [
-  "dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity", "dockMode",
-  "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "customButtons",
-  "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap", "dockBackdrop", "backdropShade",
-  "backdropTransparency", "dockUniform", "dockStroke",
-] as const;
-type DockCfg = Pick<Settings, (typeof DOCK_KEYS)[number]>;
-type ExtraDock = DockCfg & { id: string };
-const DOCK_DEFAULTS = Object.fromEntries(DOCK_KEYS.map((k) => [k, DEFAULTS[k]])) as unknown as DockCfg;
+// Every dock is the same kind of thing: an entry in settings.docks with these options and its own buttons
+// (the first dock is no different; any dock can be removed). One component draws any dock and one settings
+// block edits any dock. DOCK_KEYS / DOCK_DEFAULTS / MAIN_DOCK are mirrored in main.py.
+type DockCfg = {
+  id: string; // stable, unique among the docks (React keys, breathing / peeking, remembered panel state)
+  dockEnabled: boolean; // "Show this Dock"
+  customButtons: CustomButton[]; // the dock's buttons (key presses or Steam shortcuts), in order
+  dockGhost: boolean; // dock buttons only show their shape on hover
+  dockShade: "dark" | "light"; // "Button Tint" (the same with or without the backdrop)
+  dockIntensity: number; // 0-100
+  dockMode: "always" | "hover";
+  dockAnchor: Anchor;
+  dockX: number;
+  dockY: number;
+  rollDir: RollDir;
+  rollDelay: number; // ms before the dock rolls back up
+  zoneW: number; // hover zone size
+  zoneH: number;
+  showZone: boolean; // outline the hover zone (for positioning)
+  dockName: string; // the user's name for this dock ("" = "Dock N", N = its place in the list)
+  dockVertical: boolean; // buttons in a column instead of a row
+  dockAlign: DockAlign; // column only: buttons lined up on the left, centre or right
+  dockScale: number; // size of this dock's buttons in % (100 = normal)
+  dockGap: number; // "Button Gaps": extra space between this dock's buttons in px (0 = the normal gap)
+  dockBackdrop: boolean; // "Dock Backdrop": a capsule behind the buttons (rolled out or always visible)
+  backdropShade: "dark" | "light"; // "Backdrop Tint"
+  backdropTransparency: number; // in % (0 = solid); the panel shows it flipped, as "Backdrop Opacity" (100 - this)
+  dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
+  dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
+};
 const MAX_DOCKS = 4;
 const MAX_CUSTOM_BUTTONS = 20;
-// The options of dock number `index` (0 = the first dock), or null if there is no such dock.
+// The options of dock number `index` (0 = the first in the list), or null if there is no such dock.
 function dockCfg(s: Settings, index: number): DockCfg | null {
-  if (index === 0) return s;
-  const d = s.extraDocks[index - 1];
+  const d = s.docks[index];
   // a dock saved before a newer option existed gets that option's default
   return d ? ({ ...DOCK_DEFAULTS, ...d } as DockCfg) : null;
 }
-// The name shown for a dock: the user's, else "Main Dock" for the first and "Dock N" for the others.
-// Dock names are at most 17 characters, so they fit the panel's bars and "Collapse ... Section" buttons.
+// The name shown for a dock: the user's, else "Dock N" (its place in the list). Dock names are at most 17
+// characters, so they fit the panel's bars and "Collapse ... Section" buttons.
 const DOCK_NAME_MAX = 17;
 const dockLabel = (c: DockCfg | null, index: number) =>
-  (c?.dockName ?? "").trim().slice(0, DOCK_NAME_MAX).trim() || (index === 0 ? "Main Dock" : `Dock ${index + 1}`);
+  (c?.dockName ?? "").trim().slice(0, DOCK_NAME_MAX).trim() || `Dock ${index + 1}`;
 // Changes options of one dock.
 function updateDock(index: number, patch: Partial<DockCfg>) {
-  if (index === 0) {
-    update(patch);
-    return;
-  }
-  update({ extraDocks: current.extraDocks.map((d, i) => (i === index - 1 ? { ...d, ...patch } : d)) });
+  update({ docks: current.docks.map((d, i) => (i === index ? { ...d, ...patch } : d)) });
 }
-// A new extra dock: shown, no buttons yet (it appears once it has one), in a different corner than
-// the first dock so they do not sit on top of each other.
-// The usual Distance from Top/Bottom Edge for each corner, shown as the slider's Default marker (and what its
-// reset goes back to), measured on a Legion Go so the dock's buttons line up with Steam's bars: 5 from the top,
-// 1 from the bottom. Switching corners keeps the user's distance; only the marker moves.
-const TOP_BOTTOM_DEFAULT: Record<Anchor, number> = { topLeft: 5, topRight: 5, bottomLeft: 1, bottomRight: 1 };
-// Where a new dock (docks 2-4) starts: top right, 390 from the side, 5 from the top. If a dock already
-// sits exactly there, the new one goes 40 lower (45, then 85...); a dock the user has moved does not count.
-const NEW_DOCK_X = 390;
-const NEW_DOCK_Y = TOP_BOTTOM_DEFAULT.topRight;
-const NEW_DOCK_STEP = 40;
-// The usual Distance from Side Edge for each corner, shown as the slider's Default marker (and what
-// its reset goes back to). Switching corners keeps the user's distance; only the marker moves.
-// Left corners: clear of Steam's left-hand menu. Top right: where new docks start.
-const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 240, bottomLeft: 240, topRight: NEW_DOCK_X, bottomRight: 575 };
-function newDockY(): number {
-  const docks: (DockCfg | null)[] = [dockCfg(current, 0), ...current.extraDocks];
-  let y = NEW_DOCK_Y;
-  while (y < 200 && docks.some((d) => d && d.dockAnchor === "topRight" && d.dockX === NEW_DOCK_X && d.dockY === y)) {
-    y += NEW_DOCK_STEP;
-  }
-  return y;
+// The first free Distance from Top/Bottom Edge from `y` on, in steps of 40, where no dock already sits exactly
+// at (corner, x, y). Used for new docks and copies alike.
+function freeDockY(corner: Anchor, x: number, y: number): number {
+  while (y < 200 && current.docks.some((d) => d.dockAnchor === corner && d.dockX === x && d.dockY === y)) y += NEW_DOCK_STEP;
+  return Math.min(y, 200);
+}
+// Where a dock added to `corner` starts: that corner's defaults, 40 further while the spot is taken.
+function newDockPos(corner: Anchor): { dockX: number; dockY: number } {
+  const dockX = SIDE_EDGE_DEFAULT[corner];
+  return { dockX, dockY: freeDockY(corner, dockX, TOP_BOTTOM_DEFAULT[corner]) };
 }
 const newId = () => Math.random().toString(36).slice(2, 10);
-function newDock(): ExtraDock {
-  return {
-    id: newId().slice(0, 6),
-    dockEnabled: true, dockArrows: false, qamButton: false, dockOsk: false,
-    dockGhost: true, dockShade: "light", dockIntensity: 50,
-    dockMode: "always", dockAnchor: "topRight", dockX: NEW_DOCK_X, dockY: newDockY(), rollDir: "down",
-    rollDelay: DEFAULTS.rollDelay, zoneW: DEFAULTS.zoneW, zoneH: DEFAULTS.zoneH, showZone: false,
-    customButtons: [], dockName: "", dockVertical: false, dockAlign: "start", dockScale: 100, dockGap: 0,
-    dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8, dockUniform: false, dockStroke: false,
-  };
+// A new, empty dock in `corner` (it shows once it has a button).
+function newDock(corner: Anchor): DockCfg {
+  const d: DockCfg = { ...DOCK_DEFAULTS, id: newId().slice(0, 6), dockAnchor: corner, ...newDockPos(corner) };
+  // a roll-out dock rolls toward the screen from its corner (as when switching a dock to roll-out)
+  if (d.dockMode === "hover") d.rollDir = corner.startsWith("top") ? "down" : "up";
+  return d;
 }
-// "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge, named after
-// it with (1), (2)... The Main Dock's built-in Quick Access and keyboard buttons become custom buttons
-// in the copy (other docks have no built-in buttons), in the same order, so the copy looks the same.
+// "Copy an Existing Dock": an exact copy of dock `index`, 40 further from its top/bottom edge (and 40 more
+// while another dock sits exactly there), named after it with (1), (2)...
 function copyDock(index: number) {
   const src = dockCfg(current, index);
-  if (!src || current.extraDocks.length >= MAX_DOCKS - 1) return;
-  const names = new Set([dockLabel(dockCfg(current, 0), 0), ...current.extraDocks.map((d, i) => dockLabel(d, i + 1))]);
+  if (!src || current.docks.length >= MAX_DOCKS) return;
+  const names = new Set(current.docks.map((d, i) => dockLabel(d, i)));
   const base = dockLabel(src, index).replace(/\s\(\d+\)$/, "");
   let n = 1;
   while (names.has(`${base} (${n})`)) n++;
   const suffix = ` (${n})`;
-  const builtIn: CustomButton[] = [];
-  if (src.qamButton) builtIn.push({ id: newId(), label: "", keys: [], action: "qam" });
-  if (src.dockOsk) builtIn.push({ id: newId(), label: "", keys: [], action: "osk" });
-  const d: ExtraDock = {
-    ...(Object.fromEntries(DOCK_KEYS.map((k) => [k, src[k]])) as DockCfg),
+  const d: DockCfg = {
+    ...src,
     id: newId().slice(0, 6),
     dockName: base.slice(0, DOCK_NAME_MAX - suffix.length).trimEnd() + suffix,
-    dockY: Math.min(src.dockY + 40, 200),
-    dockArrows: false,
-    qamButton: false,
-    dockOsk: false,
-    customButtons: [...builtIn, ...src.customButtons.map((b) => ({ ...b, id: newId() }))].slice(0, MAX_CUSTOM_BUTTONS),
+    dockY: freeDockY(src.dockAnchor, src.dockX, Math.min(src.dockY + NEW_DOCK_STEP, 200)),
+    customButtons: src.customButtons.map((b) => ({ ...b, id: newId() })).slice(0, MAX_CUSTOM_BUTTONS),
   };
   openGroups.add(`dock-${d.id}`);
-  update({ extraDocks: [...current.extraDocks, d] });
+  update({ docks: [...current.docks, d] });
 }
 
 // Ready-made docks offered by "Add another Dock". The template's name becomes the dock's name; its
@@ -603,7 +565,7 @@ function copyDock(index: number) {
 // A button is a shortcut id (see SHORTCUTS) or a list of keys (see PRESETS).
 type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[] };
 const DOCK_TEMPLATES: DockTemplate[] = [
-  { title: "Custom (Make your Own)", name: "", note: "Starts empty (named Dock 2, 3 or 4)", buttons: [] },
+  { title: "Custom (Make your Own)", name: "", note: "Starts empty", buttons: [] },
   {
     title: "Media Control", name: "Media Control", note: "Previous Track, Play / Pause, Next Track",
     buttons: [["PREVIOUSSONG"], ["PLAYPAUSE"], ["NEXTSONG"]],
@@ -659,24 +621,34 @@ function popupMenu(target: EventTarget | undefined, title: string, items: { labe
   }
 }
 // Every dock by its shown name, for "Copy an Existing Dock".
-const dockChoices = () => [dockCfg(current, 0), ...current.extraDocks].map((d, i) => ({ index: i, label: dockLabel(d, i) }));
+const dockChoices = () => current.docks.map((d, i) => ({ index: i, label: dockLabel(d, i) }));
+// After a template is chosen: "Location", the four corners (in the Dock Corner list's order).
+const LOCATION_TITLE = "Location";
+const CORNERS: { data: Anchor; label: string }[] = [
+  { data: "topRight", label: "Top Right" },
+  { data: "topLeft", label: "Top Left" },
+  { data: "bottomRight", label: "Bottom Right" },
+  { data: "bottomLeft", label: "Bottom Left" },
+];
+// Opens a second menu a moment after the first one closes on selection.
+const thenMenu = (target: EventTarget | undefined, title: string, items: { label: string; run: () => void }[]) => () =>
+  window.setTimeout(() => popupMenu(target, title, items), 80);
 function showTemplateMenu(target?: EventTarget): boolean {
   return popupMenu(target, "Suggested Templates", [
     {
-      label: COPY_DOCK_TITLE,
-      // the first menu closes on selection; the list of docks opens a moment later
-      run: () =>
-        window.setTimeout(
-          () => popupMenu(target, "Copy Which Dock?", dockChoices().map((c) => ({ label: c.label, run: () => copyDock(c.index) }))),
-          80
-        ),
+      label: COPY_DOCK_TITLE, // copies keep their own place (40 further from the edge), so no Location step
+      run: thenMenu(target, "Copy Which Dock?", dockChoices().map((c) => ({ label: c.label, run: () => copyDock(c.index) }))),
     },
-    ...DOCK_TEMPLATES.map((t) => ({ label: t.title, run: () => addDock(t) })),
+    ...DOCK_TEMPLATES.map((t) => ({
+      label: t.title,
+      run: thenMenu(target, LOCATION_TITLE, CORNERS.map((c) => ({ label: c.label, run: () => addDock(t, c.data) }))),
+    })),
   ]);
 }
-// Adds a dock made from a template, with its settings opened straight away.
-function addDock(t: DockTemplate) {
-  const d = newDock();
+// Adds a dock made from a template in a corner, with its settings opened straight away.
+function addDock(t: DockTemplate, corner: Anchor) {
+  if (current.docks.length >= MAX_DOCKS) return;
+  const d = newDock(corner);
   d.dockName = t.name;
   d.customButtons = t.buttons.map((x) => ({
     id: Math.random().toString(36).slice(2, 10),
@@ -685,7 +657,7 @@ function addDock(t: DockTemplate) {
     ...(Array.isArray(x) ? {} : { action: x }),
   }));
   openGroups.add(`dock-${d.id}`);
-  update({ extraDocks: [...current.extraDocks, d] });
+  update({ docks: [...current.docks, d] });
 }
 
 function update(patch: Partial<Settings>) {
@@ -784,7 +756,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19c";
+const BUILD = "2026-12-19d";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2745,6 +2717,8 @@ const CSS = `
 .ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
 [data-passthru]>.ma-btn{pointer-events:auto}
 .ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
+.ma-btn.ma-empty{pointer-events:none!important;cursor:default;background:rgba(0,0,0,.6)!important;
+  text-align:center;line-height:34px}
 [data-stroke]>.ma-btn{position:relative}
 [data-stroke]>.ma-btn::after{content:"";position:absolute;inset:0;border:1.5px solid currentColor;border-radius:inherit;pointer-events:none}
 .ma-clock{border:none;padding:0;background:transparent;cursor:pointer;
@@ -2853,11 +2827,14 @@ const customLabel = (b: CustomButton) =>
 // Width of a custom button, grown to fit its text.
 const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W + (/BRIGHTNESS/.test(b.keys[0]) ? 6 : 0) : Math.max(BTN_W, 18 + customLabel(b).length * 8));
 
-// The button dock: ‹ scroll left, Quick Access, › scroll right, keyboard, and custom keys.
+// A dock: a row or column of the user's buttons (key presses and Steam shortcuts).
 // Always visible, or (hover mode) rolled out from a hot zone. Also does its OWN hit-testing for the
 // case where Steam's left-hand panel is in front of the dock for input although it is drawn behind it.
 // A switched-off stand-in for a dock that does not exist (keeps the hooks below unconditional).
-const NO_DOCK: DockCfg = { ...(DEFAULTS as DockCfg), dockEnabled: false, customButtons: [] };
+const NO_DOCK: DockCfg = { ...DOCK_DEFAULTS, id: "", dockEnabled: false, customButtons: [] };
+// What an empty dock shows (breathing, where its buttons will go) while its settings are hovered or focused.
+const EMPTY_DOCK_TEXT = "Add buttons to this custom dock";
+const EMPTY_DOCK_W = 24 + EMPTY_DOCK_TEXT.length * 7;
 // ---- Steam's bottom bar comes first ----
 // Steam's bottom bar holds its own buttons (confirm, back, the Steam menu...). A dock button placed over
 // one of them gives way: it fades and lets the mouse through to Steam's button. The bar is found by its
@@ -2912,8 +2889,8 @@ function steamBarButtonAt(doc: Document, win: Window, x: number, y: number): HTM
   return null; // not inside the bottom bar
 }
 
-// "Show Any/All Docks" (only offered, and only counted, while there is more than one dock).
-const docksShown = (st: Settings) => st.docksAll || st.extraDocks.length === 0;
+// "Turn on Docks": off hides every dock (and its settings).
+const docksShown = (st: Settings) => st.docksAll;
 const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const st = useSettings();
   const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
@@ -2922,7 +2899,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
   const breathing = useBreathe(); // a custom button, or a whole dock, being worked on in the settings
-  const dockKey = index === 0 ? "main" : st.extraDocks[index - 1]?.id ?? "";
+  const dockKey = st.docks[index]?.id ?? "";
   const wholeDock = breathing === `dock:${dockKey}`;
   // only this dock rolls out: for its own buttons, or its own bar
   const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
@@ -3215,7 +3192,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   }, [win, doc, s.dockEnabled, index]);
 
   const customs = s.customButtons;
-  if (!win || !s.dockEnabled || (!s.dockArrows && !s.qamButton && !s.dockOsk && customs.length === 0)) return null;
+  // a dock without buttons shows nothing, except its placeholder while its settings are being worked on
+  const empty = customs.length === 0;
+  if (!win || !s.dockEnabled || (empty && !peeking)) return null;
 
   const L = layout(s, win);
   const dark = s.dockShade === "dark";
@@ -3243,12 +3222,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     // gaps between them, and buttons giving way to Steam's bar, let clicks reach Steam underneath
     pointerEvents: hover ? "auto" : "none",
   };
-  const widths: number[] = [];
-  if (s.dockArrows) widths.push(BTN_W);
-  if (s.qamButton) widths.push(BTN_W);
-  if (s.dockArrows) widths.push(BTN_W);
-  if (s.dockOsk) widths.push(BTN_W);
-  customs.forEach((b) => widths.push(customW(b)));
+  const widths: number[] = customs.map((b) => customW(b));
+  if (empty) widths.push(EMPTY_DOCK_W);
   const nBtn = widths.length;
   // "All Buttons Uniform Width" (vertical column): every button shape as wide as the widest one
   const uniformW = vertical && s.dockUniform && nBtn ? Math.max(...widths) : 0;
@@ -3335,12 +3310,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     transition: [style.transition, "transform .2s ease"].filter(Boolean).join(", "),
   };
 
-  const go = (dir: -1 | 1) => {
-    const el = pickScroller(doc);
-    if (el) scrollEl(el, dir);
-  };
   const noFocus = (e: { preventDefault: () => void }) => e.preventDefault();
-  // on a backdrop the buttons themselves are see-through (the capsule is their background)
+  // ma-capsule: the dock has a backdrop (its buttons keep their own tint inside it)
   const cls = [s.dockGhost ? "ma-ghost" : "", s.dockBackdrop ? "ma-capsule" : ""].join(" ").trim();
 
   return (
@@ -3362,36 +3333,6 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       )}
       <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"}
         data-stroke={s.dockStroke ? "1" : undefined} className={cls} style={style}>
-        {s.dockArrows && (
-          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)} title="Scroll left" onMouseDown={noFocus} onClick={() => go(-1)}>
-            <span className="ma-arrow">‹</span>
-          </button>
-        )}
-        {s.qamButton && (
-          <button
-            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)}
-            title="Quick Access Menu"
-            onMouseDown={noFocus}
-            onClick={(e) => toggleQam(e.currentTarget.ownerDocument)}
-          >
-            ···
-          </button>
-        )}
-        {s.dockArrows && (
-          <button className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)} title="Scroll right" onMouseDown={noFocus} onClick={() => go(1)}>
-            <span className="ma-arrow">›</span>
-          </button>
-        )}
-        {s.dockOsk && (
-          <button
-            className={`ma-btn${wholeDock ? " ma-breathe" : ""}`} style={btnW(BTN_W)}
-            title="On-Screen Keyboard"
-            onMouseDown={noFocus}
-            onClick={() => toggleOsk(doc)}
-          >
-            ⌨
-          </button>
-        )}
         {customs.map((b) => (
           <button
             key={b.id}
@@ -3407,6 +3348,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
             {customGlyph(b) ?? customLabel(b)}
           </button>
         ))}
+        {empty && (
+          <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(EMPTY_DOCK_W) ?? { width: EMPTY_DOCK_W }}>
+            {EMPTY_DOCK_TEXT}
+          </div>
+        )}
       </div>
     </>
   );
@@ -4004,10 +3950,7 @@ const Overlay: FC = () => {
             <ClockButton doc={doc} />
             <AccessibilityShortcut doc={doc} />
             {!hidden && <HoverArrows doc={doc} />}
-            {!dockHidden[0] && <Dock key="dock-0" doc={doc} index={0} />}
-            {s.extraDocks.map((d, i) =>
-              dockHidden[i + 1] ? null : <Dock key={`dock-${d.id}`} doc={doc} index={i + 1} />
-            )}
+            {s.docks.map((d, i) => (dockHidden[i] ? null : <Dock key={`dock-${d.id}`} doc={doc} index={i} />))}
           </div>,
           doc.body
         )}
@@ -4160,7 +4103,7 @@ const CustomButtonHeader: FC<{ n: number; count: number; onMove: (dir: -1 | 1) =
 };
 
 // What is being worked on in the settings (hovered, or focused with a controller): a custom button's id
-// (that dock button breathes), or "dock:<id>" for a whole dock's bar ("main" = the Main Dock; every
+// (that dock button breathes), or "dock:<id>" for a whole dock's bar (every
 // button of that dock breathes). A dock in hover mode rolls out meanwhile, so the user can see it.
 let breatheId: string | null = null;
 const breatheListeners = new Set<() => void>();
@@ -4686,8 +4629,7 @@ const Collapsible: FC<{
 
 // The plugin's settings panel (shown in the Quick Access menu), section by section.
 // ---------- one dock's settings ----------
-// The settings of dock number `index` (0 = the first dock). Docks 2-4 have every option of the first
-// dock except its three built-in buttons (those are offered as Actions for custom buttons instead).
+// The settings of dock number `index` (every dock has the same options; its buttons are its custom buttons).
 // Docks whose "Advanced Appearance Settings" are shown (by settings-id prefix), for the session.
 const advancedShown = new Set<string>();
 const DockSettings: FC<{ index: number }> = ({ index }) => {
@@ -4699,8 +4641,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
   // where they were, so it can be moved several places in a row; the sections are put in the new order
   // when the pointer / focus leaves that section, or the panel closes.
   const [frozenOrder, setFrozenOrder] = useState<string[] | null>(null);
-  const idp = index === 0 ? "dock-" : `dock-${(s as ExtraDock).id}-`;
-  const peekKey = index === 0 ? "main" : (s as ExtraDock).id;
+  const idp = `dock-${s.id}-`;
+  const peekKey = s.id;
   // "Advanced Appearance Settings" shown for this dock: remembered until Steam / the plugin restarts
   const [adv, setAdvState] = useState(() => advancedShown.has(idp));
   const setAdv = (on: boolean) => {
@@ -4733,24 +4675,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
         </PanelSectionRow>
         {s.dockEnabled && (
           <>
-            {index === 0 && (
-              <>
-            <PanelSectionRow>
-              <ToggleField
-                label="Quick Access Button"
-                checked={s.qamButton}
-                onChange={(v) => upd({ qamButton: v })}
-              />
-            </PanelSectionRow>
-            <PanelSectionRow>
-              <ToggleField
-                label="On-Screen Keyboard Button"
-                checked={s.dockOsk}
-                onChange={(v) => upd({ dockOsk: v })}
-              />
-            </PanelSectionRow>
-              </>
-            )}
 
             <Collapsible title="Dock Appearance, Location and Customization" id={`${idp}look`} endLine>
               <PanelSectionRow>
@@ -4942,7 +4866,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   <PanelSectionRow>
                     {/* stored as transparency (backdropTransparency), shown flipped: left = most see-through */}
                     <TickSlider
-                      tick={100 - DEFAULTS.backdropTransparency}
+                      tick={100 - DOCK_DEFAULTS.backdropTransparency}
                       label="Backdrop Opacity"
                       value={100 - s.backdropTransparency}
                       min={0}
@@ -5113,15 +5037,16 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
             </Collapsible>
           </>
         )}
-      {index > 0 && (
+      {/* every dock can be removed, the first one included */}
+      {(
         <PanelSectionRow>
           <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 8, paddingBottom: 10 }}>
             {/* hovering it makes the dock breathe, like hovering the dock's own bar */}
             <div
               style={{ display: "inline-flex" }}
-              onMouseEnter={() => breatheDockSoon(`dock:${(s as ExtraDock).id}`)}
+              onMouseEnter={() => breatheDockSoon(`dock:${s.id}`)}
               onMouseLeave={() => breatheDockSoon(null)}
-              onFocus={() => breatheDockSoon(`dock:${(s as ExtraDock).id}`)}
+              onFocus={() => breatheDockSoon(`dock:${s.id}`)}
               onBlur={() => breatheDockSoon(null)}
             >
             <DialogButton
@@ -5130,8 +5055,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   setConfirmRemove(true);
                   return;
                 }
-                const id = (s as ExtraDock).id;
-                update({ extraDocks: current.extraDocks.filter((d) => d.id !== id) });
+                const id = s.id;
+                update({ docks: current.docks.filter((d) => d.id !== id) });
               }}
               style={{ width: "auto", minWidth: 0, paddingLeft: 16, paddingRight: 16, display: "flex", alignItems: "center", gap: 8 }}
             >
@@ -5161,10 +5086,12 @@ const Content: FC = () => {
   );
   const s = useSettings();
   // which "Collapse ..." buttons to offer
-  const isDockKey: KeyMatch = (k) => k === "dock-main" || current.extraDocks.some((d) => k === `dock-${d.id}`);
+  const isDockKey: KeyMatch = (k) => current.docks.some((d) => k === `dock-${d.id}`);
   const anyDockOpen = useAnyOpen(isDockKey);
-  // fallback when Steam's pop-up menu is missing: the templates (or the docks to copy) listed in the panel
-  const [choosing, setChoosing] = useState<"" | "templates" | "copy">("");
+  // fallback when Steam's pop-up menu is missing: the templates, the docks to copy, or (after a template)
+  // the corners, listed in the panel
+  const [choosing, setChoosing] = useState<"" | "templates" | "copy" | "location">("");
+  const [template, setTemplate] = useState<DockTemplate | null>(null);
   const [logMsg, setLogMsg] = useState("");
   // Text fields inside the QAM live in their own window, so listen there too
   const qamAnchor = useRef<HTMLDivElement>(null);
@@ -5180,7 +5107,7 @@ const Content: FC = () => {
 
       <PanelSection title="QAM Clock Shortcut">
         <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
-          description="Clicking the clock (^above this menu^) on Steam opens the right side Quick Access Menu">
+          description="Clicking the clock (↑above this menu↑) on Steam opens the right side Quick Access Menu">
         <PanelSectionRow>
           <ToggleField
             label="Clock Opens Quick Access"
@@ -5365,14 +5292,13 @@ const Content: FC = () => {
 
       <PanelSection title="Dock">
         <Collapsible title="Dock" id="sec:Dock" header
-          description="Customizable on screen panels and buttons that send commands and keys to Steam. Media controls, brightness and volume, menu shortcuts, even keyboard inputs">
-        {/* With more than one dock: a master switch first, and the Main Dock gets its own
-            collapsible bar like the others. With only the Main Dock its settings are shown directly. */}
-        {s.extraDocks.length > 0 && (
+          description="Customizable on screen panels & buttons that send commands & keys to Steam. Media controls, brightness & volume, menu shortcuts, even keyboard inputs">
+        {/* Every dock alike: a master switch, then each dock's own collapsible bar, then "Add a Dock". */}
+        {s.docks.length > 0 && (
           <PanelSectionRow>
             <ToggleField
-              label="Show Any/All Docks"
-              description="Shows or hides every dock, and their settings, at once"
+              label="Turn on Docks"
+              description="Shows or hides every dock and their settings"
               checked={s.docksAll}
               onChange={(v) => update({ docksAll: v })}
             />
@@ -5380,37 +5306,24 @@ const Content: FC = () => {
         )}
         {docksShown(s) && (
         <>
-        {s.extraDocks.length > 0 ? (
-          <Collapsible title={dockLabel(s, 0)} id="dock-main" endLine onHover={(on) => breatheDockSoon(on ? "dock:main" : null)}>
-            <DockSettings index={0} />
-            <DockCloser lookId="dock-look" label={`Collapse ${dockLabel(s, 0)} Section`} />
-          </Collapsible>
-        ) : (
-          <>
-            <PanelSectionRow>
-              <div style={{ fontSize: 15, fontWeight: 700, paddingTop: 4 }}>{dockLabel(s, 0)}</div>
-            </PanelSectionRow>
-            <DockSettings index={0} />
-          </>
-        )}
-        {s.extraDocks.map((d, i) => (
+        {s.docks.map((d, i) => (
           <Collapsible
             key={d.id}
-            title={dockLabel(d, i + 1)}
+            title={dockLabel(d, i)}
             id={`dock-${d.id}`}
             endLine
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
-            <DockSettings index={i + 1} />
-            <DockCloser lookId={`dock-${d.id}-look`} label={`Collapse ${dockLabel(d, i + 1)} Section`} />
+            <DockSettings index={i} />
+            <DockCloser lookId={`dock-${d.id}-look`} label={`Collapse ${dockLabel(d, i)} Section`} />
           </Collapsible>
         ))}
-        {s.extraDocks.length < MAX_DOCKS - 1 && (
+        {s.docks.length < MAX_DOCKS && (
           <div style={{ paddingTop: 12 }}>
             <PanelSectionRow>
-              {/* A plain button that opens Steam's own pop-up menu, titled "Suggested Templates".
-                  Should this Steam / Decky version not offer that menu, the templates are listed
-                  under the button instead. */}
+              {/* A plain button that opens Steam's own pop-up menu, titled "Suggested Templates" (then
+                  "Location" for the corner). Should this Steam / Decky version not offer that menu, the
+                  choices are listed under the button instead. */}
               <ButtonItem
                 layout="below"
                 onClick={(e: { currentTarget?: EventTarget }) => {
@@ -5418,28 +5331,37 @@ const Content: FC = () => {
                   else if (!showTemplateMenu(e?.currentTarget)) setChoosing("templates");
                 }}
               >
-                {choosing ? "Cancel" : "Add Another Dock"}
+                {choosing ? "Cancel" : s.docks.length ? "Add Another Dock" : "Add a Dock"}
               </ButtonItem>
             </PanelSectionRow>
             {choosing && (
               <>
                 <PanelSectionRow>
                   <div style={{ fontSize: 13, color: "#b8bcbf", padding: "6px 0 2px" }}>
-                    {choosing === "copy" ? "Copy Which Dock?" : "Suggested Templates"}
+                    {choosing === "copy" ? "Copy Which Dock?" : choosing === "location" ? LOCATION_TITLE : "Suggested Templates"}
                   </div>
                 </PanelSectionRow>
                 {(choosing === "copy"
-                  ? dockChoices().map((c) => ({ label: c.label, run: () => copyDock(c.index) }))
+                  ? dockChoices().map((c) => ({ label: c.label, next: false, run: () => copyDock(c.index) }))
+                  : choosing === "location"
+                  ? CORNERS.map((c) => ({ label: c.label, next: false, run: () => template && addDock(template, c.data) }))
                   : [
-                      { label: COPY_DOCK_TITLE, run: () => setChoosing("copy") },
-                      ...DOCK_TEMPLATES.map((t) => ({ label: t.title, run: () => addDock(t) })),
+                      { label: COPY_DOCK_TITLE, next: true, run: () => setChoosing("copy") },
+                      ...DOCK_TEMPLATES.map((t) => ({
+                        label: t.title,
+                        next: true,
+                        run: () => {
+                          setTemplate(t);
+                          setChoosing("location");
+                        },
+                      })),
                     ]
                 ).map((it) => (
                   <PanelSectionRow key={it.label}>
                     <ButtonItem
                       layout="below"
                       onClick={() => {
-                        if (it.label !== COPY_DOCK_TITLE) setChoosing("");
+                        if (!it.next) setChoosing("");
                         it.run();
                       }}
                     >
@@ -5451,7 +5373,7 @@ const Content: FC = () => {
             )}
           </div>
         )}
-        {s.extraDocks.length > 0 && anyDockOpen && (
+        {anyDockOpen && (
           <CloserButton label="Collapse All Dock Sections" onClick={() => collapseAll(isDockKey)} />
         )}
         </>

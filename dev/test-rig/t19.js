@@ -1,6 +1,9 @@
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  // (19d) the dock these tests click: the old default (‹ ··· › ⌨), with Quick Access second; a fresh install's
+  // dock is now Home, Library, Quick Access, Keyboard
+  await p.addInitScript(() => { window.__settings = window.__settings || { dockArrows: true, qamButton: true, dockOsk: true }; });
   const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => {

@@ -16,6 +16,8 @@ const run = async (init, steps) => {
       await p.evaluate((n) => Array.from(document.querySelectorAll("#ctxmenu .ctx-item")).find((x) => x.textContent === n).click(), item);
       await p.waitForTimeout(250);
       let title2 = null, list2 = null;
+      // (19d) after a template comes the Location menu: Top Right, where new docks used to go
+      if (!sub && await p.evaluate(() => document.querySelector("#ctxmenu .ctx-title")?.textContent === "Location")) sub = "Top Right";
       if (sub) {
         title2 = await p.evaluate(() => document.querySelector("#ctxmenu .ctx-title")?.textContent);
         list2 = await p.evaluate(() => Array.from(document.querySelectorAll("#ctxmenu .ctx-item")).map((x) => x.textContent));
@@ -24,7 +26,7 @@ const run = async (init, steps) => {
       }
       return { title1, title2, list2 };
     },
-    docks: () => p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].extraDocks).pop()[1][0].extraDocks.map((d) => `${d.dockName || "(unnamed)"} ${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade}/${d.dockIntensity} ghost=${d.dockGhost} vert=${d.dockVertical} size=${d.dockScale} qam=${d.qamButton} osk=${d.dockOsk} [${d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")}]`)),
+    docks: () => p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks.slice(1).map((d) => `${d.dockName || "(unnamed)"} ${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade}/${d.dockIntensity} ghost=${d.dockGhost} vert=${d.dockVertical} size=${d.dockScale} qam=${d.qamButton} osk=${d.dockOsk} [${d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")}]`)),
     move: (i, y) => p.evaluate(([i, y]) => { window.__plugin; }, [i, y]),
   };
   await steps(p, api);

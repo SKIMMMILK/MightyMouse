@@ -33,7 +33,7 @@ const { chromium } = require("playwright");
   console.log("dock size shows its number:", await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Dock Size (%)"); return window.__fiber(el).return.memoizedProps.showValue === true; }));
   const size = await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Dock Size (%)"); const f = window.__fiber(el).return; f.memoizedProps.onChange(105); return JSON.stringify({ max: f.memoizedProps.max, count: f.memoizedProps.notchCount, labels: f.memoizedProps.notchLabels }); });
   await p.waitForTimeout(200);
-  console.log("dock size:", size, "| saved after moving to 105:", await p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && "dockScale" in c[1][0]).pop()[1][0].dockScale));
+  console.log("dock size:", size, "| saved after moving to 105:", await p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks[0].dockScale));
   // whole-dock breathing
   const breath = () => p.evaluate(() => ["0", "1"].map((i) => Array.from(document.querySelectorAll(`[data-ma-dock="${i}"] button`)).map((b) => b.classList.contains("ma-breathe") ? "*" : ".").join("")).join(" | "));
   await p.evaluate(() => { const bar = window.__bar("Main Dock"); bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); }); await p.waitForTimeout(250);

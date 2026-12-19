@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
   const l1 = await labels();
   console.log("arrow section:", JSON.stringify(l1.slice(l1.indexOf("Arrows on All Rows Always Visible"), l1.indexOf("Arrows on All Rows Always Visible") + 8)));
   console.log("subsection titles:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi, #content button.dlg")).map((b) => b.textContent.replace(/[▸▾]/g, "").trim()).filter((t) => /Customization/.test(t)))));
-  await openBar("Dock"); await p.waitForTimeout(400); await clickBtn("Dock Appearance, Location and Customization", true); await p.waitForTimeout(400);
+  await openBar("Dock"); await p.waitForTimeout(400); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); await clickBtn("Dock Appearance, Location and Customization", true); await p.waitForTimeout(400);
   await clickBtn("Dock Location", true); await p.waitForTimeout(400); await clickBtn("Dock Appearance", true); await p.waitForTimeout(400);
   const l2 = await labels(); const i = l2.indexOf("Rename Dock");
   console.log("dock look:", JSON.stringify(l2.slice(i, i + 11)));

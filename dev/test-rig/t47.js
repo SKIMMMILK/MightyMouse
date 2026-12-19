@@ -21,10 +21,10 @@ const { chromium } = require("playwright");
   // Remove This Dock hover
   await open("Dock 2", false);
   const breath = () => p.evaluate(() => Array.from(document.querySelectorAll('[data-ma-dock="1"] button')).map((b) => b.classList.contains("ma-breathe") ? "*" : ".").join(""));
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.includes("Remove This Dock")); b.parentElement.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); }); await p.waitForTimeout(250);
+  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.includes("Remove This Dock")).pop() /* (19d) Dock 2's: every dock has one now */; b.parentElement.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); }); await p.waitForTimeout(250);
   const early = await breath(); await p.waitForTimeout(450);
   console.log("hover Remove This Dock: after 0.25 s", early, "| after 0.7 s", await breath());
-  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.includes("Remove This Dock")); b.parentElement.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.includes("Remove This Dock")).pop() /* (19d) Dock 2's: every dock has one now */; b.parentElement.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); }); await p.waitForTimeout(300);
   console.log("pointer off:", await breath());
   console.log("errors:", errs.length ? errs : "none");
   await b.close();

@@ -1,0 +1,49 @@
+# Checks main.py's settings handling outside Decky: a fresh install, reloading, deleting every dock, repairing
+# bad data, and converting settings files saved by older test builds (first dock at the top level with built-in
+# buttons, docks 2-4 in "extraDocks") into the dock list. Run:  python3 dev/backend/settings_check.py
+import asyncio, copy, importlib.util, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # the stand-in decky module
+spec = importlib.util.spec_from_file_location("main", os.path.join(HERE, "..", "..", "main.py"))
+main = importlib.util.module_from_spec(spec); spec.loader.exec_module(main)
+
+async def start(saved):
+    p = main.Plugin(); p._load = lambda: copy.deepcopy(saved); p._save = lambda: None
+    async def nothing(): pass
+    p._scan_loop = nothing; p._web_loop = nothing
+    await p._main(); return p
+def load(saved): return asyncio.run(start(saved)).settings
+def buttons(d): return [b.get("action") or "+".join(b["keys"]) for b in d["customButtons"]]
+fails = 0
+def check(name, got, want):
+    global fails
+    ok = got == want; fails += not ok
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"\n     got  {got}\n     want {want}"))
+
+fresh = load({})
+d = fresh["docks"][0]
+check("fresh install: one Main Dock", [x["dockName"] for x in fresh["docks"]], ["Main Dock"])
+check("fresh install: bottom left 240, 1", (d["dockAnchor"], d["dockX"], d["dockY"]), ("bottomLeft", 240, 1))
+check("fresh install: Home, Library, Quick Access, Keyboard", buttons(d), ["home", "library", "qam", "osk"])
+check("reloading a saved file changes nothing", load(fresh), fresh)
+check("every dock deleted stays deleted", load({**fresh, "docks": []})["docks"], [])
+bad = [{"id": "x"}, {"id": "x", "dockName": "A very long dock name here", "dockX": "?"}, {}, {}, {}, "junk"]
+fixed = load({**fresh, "docks": bad})["docks"]
+check("repair: at most 4 docks, unique ids", [x["id"] for x in fixed], ["x", "dock1", "dock2", "dock3"])
+check("repair: names cut to 17, bad values reset", (fixed[1]["dockName"], fixed[1]["dockX"]), ("A very long dock ", 390))
+
+# old test-build files
+old_all_on = {"dockEnabled": True, "qamButton": True, "dockOsk": True, "dockArrows": False, "arrowsMigrated": True,
+              "customButtons": [{"id": "s1", "label": "", "keys": [], "action": "scroll-left"}, {"id": "s2", "label": "", "keys": [], "action": "scroll-right"}],
+              "dockName": "", "dockAnchor": "bottomLeft", "dockX": 240, "dockY": 4, "docksAll": False, "extraDocks": []}
+o = load(old_all_on)
+check("old file: Main Dock keeps its look and buttons (built-ins first)", (o["docks"][0]["dockName"], buttons(o["docks"][0]), o["docks"][0]["dockY"]), ("Main Dock", ["qam", "osk", "scroll-left", "scroll-right"], 4))
+check("old file: a lone dock stays shown (the old switch only counted with 2+ docks)", o["docksAll"], True)
+check("old file: no old keys left", sorted(k for k in o if k not in main.DEFAULTS), [])
+extra = {"id": "m", "dockName": "Media", "dockAnchor": "topRight", "dockX": 390, "dockY": 4, "qamButton": False, "dockOsk": False,
+         "customButtons": [{"id": "p", "label": "", "keys": ["PLAYPAUSE"]}]}
+o = load({**old_all_on, "qamButton": False, "dockName": "Mine", "extraDocks": [extra], "docksAll": False})
+check("old file with docks 2-4: same docks, same order, switch kept", ([x["dockName"] for x in o["docks"]], buttons(o["docks"][0]), buttons(o["docks"][1]), o["docksAll"]), (["Mine", "Media"], ["osk", "scroll-left", "scroll-right"], ["PLAYPAUSE"], False))
+o = load({"dockArrows": True, "customButtons": [{"id": "e", "label": "", "keys": ["ESC"]}]})
+check("very old file: built-in scroll buttons become the first buttons", buttons(o["docks"][0]), ["qam", "osk", "scroll-left", "scroll-right", "ESC"])
+print("ALL PASSED" if not fails else f"{fails} FAILED"); sys.exit(1 if fails else 0)

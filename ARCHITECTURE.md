@@ -39,7 +39,8 @@ Ground rules the code follows (keep them when changing things):
 | settings | `Settings` type, `DEFAULTS`, `update`, `useSettings`, the `current` store |
 | Steam UI shortcuts / icons | `SHORTCUTS` (every dock button action), `scanSteamIcons` (borrows Steam's own menu icons), fallback icons |
 | Steam's screen reader, magnifier and audio output | `toggleScreenReader`, `toggleMagnifier` (does nothing yet), `cycleAudio`, `audioToast` |
-| docks | `DOCK_KEYS`, `dockCfg`, `newDock`, `copyDock`, `DOCK_TEMPLATES`, `popupMenu`, `addDock`, placement constants |
+| dock defaults (just before `DEFAULTS`) | `DockCfg` type, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`, `DOCK_DEFAULTS`, `MAIN_DOCK` |
+| docks | `dockCfg`, `updateDock`, `freeDockY`, `newDockPos`, `newDock`, `copyDock`, `DOCK_TEMPLATES`, `popupMenu`, `showTemplateMenu` (then `CORNERS` for "Location"), `addDock` |
 | key names | Linux key names for custom keys, `PRESETS` |
 | dropdown layout | `BelowDropdown` |
 | Steam helpers | `openQam`, `qamOpen`, `openSideMenu`, `toggleQam`, `BUILD` |
@@ -67,17 +68,23 @@ handling, chord detection.
 
 - The frontend keeps the settings in `current`; `update(patch)` changes them, tells every component
   (`listeners`) and sends the patch to the backend (`set_settings`), which validates and saves it.
-- **Main Dock** options are top-level settings (the keys in `DOCK_KEYS`). **Docks 2-4** live in `extraDocks`,
-  each with the same keys plus an `id`. Always read a dock through `dockCfg(settings, index)`, which fills any
-  missing key from the defaults; write through `updateDock(index, patch)`.
+- **Docks:** every dock is an entry in `docks` (at most 4), with the options in `DockCfg` plus an `id`; the first
+  one is no different and can be removed (the list can be empty). Its buttons are its `customButtons` (key presses
+  or Steam shortcuts, including Quick Access `qam`, keyboard `osk` and the scroll buttons). Always read a dock
+  through `dockCfg(settings, index)`, which fills any missing option from `DOCK_DEFAULTS`; write through
+  `updateDock(index, patch)`. A fresh install gets `MAIN_DOCK` (bottom left; Home, Library, Quick Access,
+  Keyboard), defined in both files.
 - **Adding a setting:** add it to `Settings` and `DEFAULTS` in `src/index.tsx` AND to `DEFAULTS` in `main.py`
-  (same default). If it belongs to each dock, also add it to `DOCK_KEYS` in both files. Saved files that lack
-  it get the default automatically (`dockCfg` on the frontend, `_clean_docks` on load in the backend).
+  (same default). A per-dock option goes in `DockCfg` and `DOCK_DEFAULTS` (and `MAIN_DOCK` if the Main Dock's
+  differs) in `src/index.tsx` and in `DOCK_DEFAULTS` in `main.py` (`DOCK_KEYS` there is made from it). Saved
+  files that lack it get the default automatically (`dockCfg` on the frontend, `_clean_docks` on load).
 - **Removing a setting:** delete it from those same places. Old saved values are dropped on their own: the
   backend keeps only keys that are in its `DEFAULTS` and rewrites the file without the rest.
-- **One-time upgrades** (`_upgrade_old_settings*` in `main.py`, plus the "saved before the Dock Backdrop option"
-  lines in `_clean_docks`) convert values saved by test builds; see the comment there for when they can be deleted. `_scroll_buttons_to_custom` is NOT test-only: it also creates
-  the Main Dock's default ‹ › buttons on a fresh install.
+- **One-time upgrades** (`_upgrade_old_settings` and `_docks_from_old` in `main.py`, plus the "saved before the
+  Dock Backdrop option" lines in `_clean_docks`) convert values saved by test builds: among them the old layout,
+  where the first dock's options were top-level settings with three built-in buttons (Quick Access, keyboard,
+  scroll) and docks 2-4 were `extraDocks`. Each old dock becomes an entry in `docks` that looks exactly the same
+  (verified on eleven kinds of old settings files). See the comment there for when they can be deleted.
 
 ## Feature map
 
@@ -92,7 +99,7 @@ The "Remove cleanly" column says what to delete for a full removal. After removi
 | **Arrows on All Rows** | `arrowsAll` | inside `HoverArrows`: `scanRows`, `updateExtras`, `extras` state; hides on controller/keyboard input (`vgp_onbuttondown`) | - | Delete the `extras` parts of `HoverArrows` and the setting. |
 | **Middle-mouse drag** | `middleDrag` | `useMiddleDrag`, `haltMomentum`, `markRowActive`/`rowActivity` | - | Remove the hook call in `Overlay`, the hook and the setting. `useWheelRelease` is separate (always on, a fix for Steam). |
 | **Clock button** | `clockButton` | `ClockButton`, `findClock`, `clockItem` | - | Remove `<ClockButton>` from `Overlay`, the component and the setting. |
-| **Docks** (up to four) | `DOCK_KEYS` (Main Dock), `extraDocks`, `docksAll`, `customButtons` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates, `DockSettings`, breathing/peek | `press_keys` (uinput), `_clean_docks`, `_clean_buttons` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Docks" group in `Content`, the dock keys (both files). |
+| **Docks** (up to four) | `docks`, `docksAll` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates and Location, `DockSettings`, breathing/peek, the empty-dock placeholder (`EMPTY_DOCK_TEXT`) | `press_keys` (uinput), `_clean_docks`, `_clean_buttons`, `DOCK_DEFAULTS`, `MAIN_DOCK` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Dock" group in `Content`, and `docks` / `docksAll` and the dock defaults (both files). |
 | - dock button: screen reader | (a `SHORTCUTS` entry) | `toggleScreenReader` (`SteamClient.Settings.SetSetting`, field 26001) | `is_game_mode` | Delete the `SHORTCUTS` entry, the function and `is_game_mode`. (See "Retiring a dock button action" below.) |
 | - dock button: magnifier | (a `SHORTCUTS` entry) | `toggleMagnifier` (does nothing: no way found yet) | - | Delete the entry and the function. |
 | - dock button: audio output | (a `SHORTCUTS` entry) | `cycleAudio`, `audioToast` | `cycle_audio_output`, `_as_user` (pactl) | Delete the entry, the functions and the two backend methods. |
@@ -200,15 +207,21 @@ while the dock is drawn above it: buttons showed no hover and ignored clicks. Th
 against its own button rectangles at window level and, only when the event is not already going to the button,
 lights it up and calls `click()`. The first blocked event is logged (`dock blocked by ...`) naming the culprit.
 
-**Dock default positions (`DEFAULTS`, `newDock`, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`).** The defaults are
+**Dock default positions (`MAIN_DOCK`, `newDockPos`, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`).** The defaults are
 chosen to interfere as little as possible with what Steam shows on screen, including things that only appear
-sometimes: the Main Dock sits bottom left, 240 from the side (clear of Steam's left-hand menu) and 1 from the bottom
-(its icons line up with the taskbars at default size); new docks start top right, 390 from the side and 5 from the
-top (clear of the top bar's icons and of notifications, which pop up top right), 40 lower if a dock already sits
-exactly there; bottom right uses 575 (clear of the option/button prompts along the bottom). Top corners use 5 from
-the edge and bottom corners 1 (measured on a Legion Go in December 2026, when 4 no longer lined up). Both distance
-sliders' Default markers show the value for the chosen corner; switching corners never changes the user's own
-distance. (The Main Dock's default is also in `main.py`'s `DEFAULTS`.)
+sometimes. Each corner has its own: left corners 240 from the side (clear of Steam's left-hand menu), top right 390
+(clear of the top bar's icons and of notifications, which pop up top right), bottom right 575 (clear of the
+option/button prompts along the bottom); top corners 5 from the edge and bottom corners 1 (measured on a Legion Go
+in December 2026, when 4 no longer lined up; the icons line up with the taskbars at default size). A fresh
+install's Main Dock sits bottom left (240, 1). "Add a Dock" asks for a template, then a Location (the four
+corners), and the dock starts at that corner's defaults; if a dock already sits exactly there, 40 further from
+the edge, and again (`freeDockY`). "Copy an Existing Dock" skips Location: the copy goes 40 further than the
+original, and on while that spot is taken. Both distance sliders' Default markers show the value for the chosen
+corner; switching corners never changes the user's own distance.
+
+**Empty docks.** A dock with no buttons shows nothing on screen, except while its settings are hovered or focused
+(`peekDockSoon`): then it shows "Add buttons to this custom dock", breathing, where its buttons will go (drawn as a
+non-clickable stand-in button by the dock's own layout, so a roll-out dock rolls out to show it).
 
 **Steam's bottom bar comes first (`steamBarRect`, `steamBarButtonAt`).** A dock button over one of the bottom bar's
 own buttons (confirm, back, Steam menu) fades and lets the mouse through, so those always work. The bar is found by
@@ -337,10 +350,8 @@ What the audit found and did (on the `audit` branch):
 - The tests, benchmark and type check moved into the repository (`dev/`), with relative paths.
 
 Larger changes not made, for discussion (each is safe to leave as it is):
-1. **Retire `dockArrows`.** The old built-in scroll buttons have no switch in the panel any more; the code that
-   draws them is unreachable. Retiring it means putting the two scroll buttons straight into the default
-   `customButtons` and deleting `dockArrows` and `_scroll_buttons_to_custom`. Touches first-launch defaults (test
-   with DEF-NEW).
+1. ~~Retire `dockArrows`.~~ Done in 19d, when every dock became alike (the first dock's built-in buttons are now
+   ordinary buttons).
 2. **One timer set for all docks.** Each dock runs its own 0.1 s menu-follow, 1 s probe and 0.5 s bar check; four
    docks run four of each. One shared loop would serve all docks.
 3. **Arrows on All Rows cost (~5.8 % idle on the test page).** Each row's visible part is re-checked about three

@@ -38,5 +38,5 @@ decky-plugin-template README.
   hand-written rewrite.
 
 ## Before the first public release only
-- Once the developer's own device has run a build containing `_upgrade_old_settings` at least once, those
-  one-time upgrades for test-build settings can be deleted (see the comment above them in `main.py`).
+- Once the developer's own device has run a build containing `_upgrade_old_settings` and `_docks_from_old` at
+  least once, those one-time upgrades for test-build settings can be deleted (see the comment above them in `main.py`).

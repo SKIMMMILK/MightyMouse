@@ -83,39 +83,27 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-19c"
+BUILD = "2026-12-19d"
 
-DEFAULTS = {
-    "arrows": True,
-    "arrowsAll": False,        # arrows on every scrollable row on screen, not only the hovered one
-    "docksAll": True,          # "Show Any/All Docks" (counts only with more than one dock)
-    "middleDrag": True,
-    "autoOskWeb": True,
-    "arrowShade": "dark",      # dark | light
-    "arrowIntensity": 60,
-    "arrowFlush": True,
-    "arrowFixed": False,
-    "gameArrowOffset": 0,
-    "gameArrowHeight": 100,
-    "clockButton": True,
-    "customButtons": [],
-    "dockEnabled": True,
-    "dockArrows": True,
-    "qamButton": True,
-    "dockOsk": True,
+# Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
+# a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
+# the same kind of thing; the first one is no different and can be removed like the others.
+DOCK_DEFAULTS = {
+    "dockEnabled": True,       # "Show this Dock"
+    "customButtons": [],       # the dock's buttons, in order
     "dockGhost": True,
-    "dockShade": "dark",       # dark | light
-    "dockIntensity": 5,
+    "dockShade": "light",      # dark | light
+    "dockIntensity": 50,
     "dockMode": "always",      # always | hover
-    "dockAnchor": "bottomLeft",  # topRight | topLeft | bottomRight | bottomLeft
-    "dockX": 240,
-    "dockY": 1,                # bottom corners: 1 from the bottom (top corners: 5; see TOP_BOTTOM_DEFAULT)
+    "dockAnchor": "topRight",  # topRight | topLeft | bottomRight | bottomLeft
+    "dockX": 390,
+    "dockY": 5,                # top corners: 5 from the top; bottom corners: 1 from the bottom
     "rollDir": "down",         # down | up | left | right
     "rollDelay": 1000,
     "zoneW": 120,
     "zoneH": 40,
     "showZone": False,
-    "dockName": "",            # the first dock's name ("" = "Main Dock")
+    "dockName": "",            # "" = "Dock N" (its place in the list)
     "dockVertical": False,     # buttons in a column
     "dockAlign": "start",      # column alignment: start | center | end
     "dockScale": 100,          # size of the dock's buttons in % (100 = normal)
@@ -125,9 +113,29 @@ DEFAULTS = {
     "backdropTransparency": 8, # % (0 = solid)
     "dockUniform": False,      # vertical column: all buttons as wide as the widest
     "dockStroke": False,       # outline round each button, in the icons' colour
-    "rollDelayMigrated": False,  # the old 2.5 s roll-back default became 1 s
-    "arrowsMigrated": False,   # the old built-in scroll buttons were turned into custom buttons
-    "extraDocks": [],          # docks 2-4, each with the dock options above and its own buttons
+}
+DOCK_KEYS = tuple(DOCK_DEFAULTS)
+MAX_DOCKS = 4
+MAIN_DOCK = {
+    **DOCK_DEFAULTS, "id": "main", "dockName": "Main Dock", "dockShade": "dark", "dockIntensity": 5,
+    "dockAnchor": "bottomLeft", "dockX": 240, "dockY": 1,
+    "customButtons": [{"id": a, "label": "", "keys": [], "action": a} for a in ("home", "library", "qam", "osk")],
+}
+
+DEFAULTS = {
+    "arrows": True,
+    "arrowsAll": False,        # arrows on every scrollable row on screen, not only the hovered one
+    "docksAll": True,          # "Turn on Docks": off hides every dock and its settings
+    "docks": [MAIN_DOCK],      # every dock (at most MAX_DOCKS), in the panel's order
+    "middleDrag": True,
+    "autoOskWeb": True,
+    "arrowShade": "dark",      # dark | light
+    "arrowIntensity": 60,
+    "arrowFlush": True,
+    "arrowFixed": False,
+    "gameArrowOffset": 0,
+    "gameArrowHeight": 100,
+    "clockButton": True,
     "chordEnabled": True,
     "chordLmrAction": "menu",  # menu | esc | custom | empty
     "chordLmrKeys": [],
@@ -250,10 +258,8 @@ class Plugin:
         saved = self._load()
         self._upgrade_old_settings(saved)
         self.settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
-        self._upgrade_old_settings_after_merge(saved)
-        self._scroll_buttons_to_custom()
-        # docks saved before a newer dock option existed get that option's default
-        self.settings["extraDocks"] = self._clean_docks(self.settings.get("extraDocks", []))
+        # every dock checked, and any option a dock lacks filled in with its default
+        self.settings["docks"] = self._clean_docks(self.settings.get("docks", []))
         self._save()  # keeps the one-time changes
         self.fds = {}        # path -> fd
         self.held = set()    # (path, code)
@@ -268,46 +274,74 @@ class Plugin:
         decky.logger.info(f"Mighty Mouse started (backend build {BUILD})")
 
     # ---- one-time upgrades of settings saved by TEST builds (before the first public release) ----
-    # Only installs that ran a development build can have these old values. They are kept so the
-    # developer's own test device upgrades cleanly; each step is a no-op once done. Once no such
-    # installs remain, these two methods (and their calls in _main, plus "rollDelayMigrated" in
-    # DEFAULTS) can be deleted. NOT _scroll_buttons_to_custom below: fresh installs need that one.
+    # Only installs that ran a development build can have these old values. They are kept so the developer's
+    # own test device upgrades cleanly; each step is a no-op on a settings file this build has saved. Once no
+    # such installs remain, _upgrade_old_settings and _docks_from_old (and the "saved before the Dock Backdrop
+    # option" lines in _clean_docks) can be deleted.
     def _upgrade_old_settings(self, saved):
-        """Before merging: rewrites old keys in the saved file in place."""
+        """Before merging: rewrites old values in the saved file in place."""
         if "chord" in saved and "chordLmrAction" not in saved:
             # older versions had one chord to choose; map it onto the two chords
             if saved.get("chord") == "side":
                 saved["chordSideAction"], saved["chordLmrAction"] = "menu", "empty"
             if saved.get("chord") == "off":
                 saved["chordEnabled"] = False
+        if saved and "docks" not in saved:
+            # saved before every dock was alike: the first dock's options were top-level settings (with three
+            # built-in buttons), docks 2-4 were "extraDocks". Each becomes an entry in "docks", looking the same.
+            saved["docks"] = self._docks_from_old(saved)
+            if not saved.get("extraDocks"):
+                saved["docksAll"] = True  # the old master switch only counted with more than one dock
 
-    def _upgrade_old_settings_after_merge(self, saved):
-        """After merging: fills in values the old builds did not have."""
-        # the Main Dock, saved before the Dock Backdrop option: a roll-out dock always had its capsule
+    @staticmethod
+    def _docks_from_old(saved):
+        """The dock list for a settings file saved before every dock was alike (see _upgrade_old_settings)."""
+        def button(action, bid):
+            return {"id": bid, "label": "", "keys": [], "action": action}
+
+        first = {k: saved.get(k, MAIN_DOCK[k]) for k in DOCK_KEYS}
+        first["id"] = "main"
+        first["dockName"] = str(saved.get("dockName") or "") or "Main Dock"  # its old unnamed label
+        customs = list(saved.get("customButtons") or [])
+        # the old Main Dock, saved before the Dock Backdrop option: a roll-out dock always had its capsule
         if "dockBackdrop" not in saved and saved.get("dockMode") == "hover":
-            self.settings["dockBackdrop"] = True
-            self.settings["backdropShade"] = saved.get("dockShade", "dark")
-        # the old roll-back default (2.5 s) becomes the new one (1 s), once; other values are kept
-        if not self.settings.get("rollDelayMigrated"):
-            if self.settings.get("rollDelay") == 2500:
-                self.settings["rollDelay"] = 1000
-            for d in self.settings.get("extraDocks") or []:
-                if isinstance(d, dict) and d.get("rollDelay") == 2500:
+            first["dockBackdrop"] = True
+            first["backdropShade"] = saved.get("dockShade", "dark")
+        arrows = saved.get("dockArrows", True)
+        if not saved.get("arrowsMigrated") and arrows:
+            # the old built-in scroll buttons became its first two custom buttons
+            customs = [button("scroll-left", "scrl-l"), button("scroll-right", "scrl-r")] + customs
+            arrows = False
+        # the built-in buttons (drawn in this order, before the custom ones) become ordinary buttons
+        built = []
+        if arrows:
+            built.append(button("scroll-left", "scrl-l"))
+        if saved.get("qamButton", True):
+            built.append(button("qam", "qam-btn"))
+        if arrows:
+            built.append(button("scroll-right", "scrl-r"))
+        if saved.get("dockOsk", True):
+            built.append(button("osk", "osk-btn"))
+        first["customButtons"] = (built + customs)[:20]
+        docks = [first]
+        for d in saved.get("extraDocks") or []:
+            if not isinstance(d, dict):
+                continue
+            d = dict(d)
+            built = []
+            if d.pop("qamButton", False):
+                built.append(button("qam", "qam-btn"))
+            if d.pop("dockOsk", False):
+                built.append(button("osk", "osk-btn"))
+            d.pop("dockArrows", None)
+            d["customButtons"] = (built + list(d.get("customButtons") or []))[:20]
+            docks.append(d)
+        # the old roll-back default (2.5 s) became 1 s
+        if not saved.get("rollDelayMigrated"):
+            for d in docks:
+                if d.get("rollDelay") == 2500:
                     d["rollDelay"] = 1000
-            self.settings["rollDelayMigrated"] = True
-
-    def _scroll_buttons_to_custom(self):
-        """The Main Dock's old built-in scroll buttons ("dockArrows") become its first two custom buttons
-        ("Scroll Row Left/Right"), once. This also runs on a FRESH install (dockArrows defaults to True),
-        and is how a new Main Dock gets its default ‹ › buttons, so it must stay until the defaults
-        themselves list those two buttons (see ARCHITECTURE.md, "Items for discussion")."""
-        if not self.settings.get("arrowsMigrated"):
-            if self.settings.get("dockArrows", True):
-                scroll = [{"id": "scrl-l", "label": "", "keys": [], "action": "scroll-left"},
-                          {"id": "scrl-r", "label": "", "keys": [], "action": "scroll-right"}]
-                self.settings["customButtons"] = (scroll + list(self.settings.get("customButtons") or []))[:20]
-            self.settings["dockArrows"] = False
-            self.settings["arrowsMigrated"] = True
+        return docks[:MAX_DOCKS]
 
     async def _unload(self):
         """Plugin stop/reload: cancel background tasks, close the mouse devices, destroy the virtual keyboard."""
@@ -402,12 +436,8 @@ class Plugin:
     async def set_settings(self, settings: dict):
         """Called by the UI when a setting changes: keeps only known keys, sanitises custom buttons/key lists, saves to disk."""
         patch = {k: v for k, v in settings.items() if k in DEFAULTS}
-        if "customButtons" in patch:
-            patch["customButtons"] = self._clean_buttons(patch["customButtons"])
-        if "extraDocks" in patch:
-            patch["extraDocks"] = self._clean_docks(patch["extraDocks"])
-        if isinstance(patch.get("dockName"), str):
-            patch["dockName"] = patch["dockName"][:17]  # dock names: at most 17 characters
+        if "docks" in patch:
+            patch["docks"] = self._clean_docks(patch["docks"])
         for k in ("chordLmrKeys", "chordSideKeys"):
             if k in patch:
                 raw = patch[k] if isinstance(patch[k], list) else []
@@ -416,35 +446,36 @@ class Plugin:
         self._save()
         return self.settings
 
-    # The options every dock has (the first dock keeps them at the top level of the settings).
-    DOCK_KEYS = ("dockEnabled", "dockArrows", "qamButton", "dockOsk", "dockGhost", "dockShade", "dockIntensity",
-                 "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone",
-                 "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap",
-                 "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform", "dockStroke")
-
-    @classmethod
-    def _clean_docks(cls, raw):
-        """Validates docks 2-4 from the UI: at most 3, each with only known dock options of the right type."""
-        out = []
+    @staticmethod
+    def _clean_docks(raw):
+        """Validates the docks from the UI (or the settings file): at most MAX_DOCKS, each with a unique id and
+        every dock option, of the right type (a missing or wrong one gets its default)."""
+        out, seen = [], set()
         if not isinstance(raw, list):
             return out
-        for d in raw[:3]:
+        for d in raw[:MAX_DOCKS]:
             if not isinstance(d, dict):
                 continue
-            dock = {"id": str(d.get("id", ""))[:16] or "dock"}
             if "dockBackdrop" not in d and d.get("dockMode") == "hover":
                 # saved before the Dock Backdrop option: a roll-out dock always had its capsule,
                 # tinted like its buttons
                 d = {**d, "dockBackdrop": True, "backdropShade": d.get("dockShade", "dark")}
-            for k in cls.DOCK_KEYS:
-                v, default = d.get(k), DEFAULTS[k]
-                if isinstance(default, bool):
+            did = str(d.get("id", ""))[:16]
+            n = 1
+            while not did or did in seen:
+                did, n = f"dock{n}", n + 1
+            seen.add(did)
+            dock = {"id": did}
+            for k in DOCK_KEYS:
+                v, default = d.get(k), DOCK_DEFAULTS[k]
+                if k == "customButtons":
+                    dock[k] = Plugin._clean_buttons(v if v is not None else [])
+                elif isinstance(default, bool):
                     dock[k] = v if isinstance(v, bool) else default
                 elif isinstance(default, int):
                     dock[k] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
                 else:
                     dock[k] = str(v)[:17 if k == "dockName" else 24] if isinstance(v, str) else default
-            dock["customButtons"] = cls._clean_buttons(d.get("customButtons", []))
             out.append(dock)
         return out
 

@@ -22,7 +22,7 @@ const run = async (settings, steps) => {
   await run({ dockEnabled: true }, async (p, look) => console.log("only Main Dock:", JSON.stringify(await look())));
   await run({ dockEnabled: true, extraDocks: [extra] }, async (p, look) => {
     console.log("two docks:", JSON.stringify(await look()));
-    const toggle = (v) => p.evaluate((v) => { const el = document.querySelector('#content [data-label="Show Any/All Docks"]'); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.label === "Show Any/All Docks")) f = f.return; f.memoizedProps.onChange(v); }, v);
+    const toggle = (v) => p.evaluate((v) => { const el = document.querySelector('#content [data-label="Turn on Docks"]'); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.label === "Turn on Docks")) f = f.return; f.memoizedProps.onChange(v); }, v);
     await toggle(false); await p.waitForTimeout(400);
     console.log("all docks off:", JSON.stringify(await look()));
     await toggle(true); await p.waitForTimeout(400);

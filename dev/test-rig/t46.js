@@ -10,12 +10,12 @@ const { chromium } = require("playwright");
   const shown = () => p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi")).some((x) => x.textContent.trim() === "Collapse All Sections"));
   const bar = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t).pop().click(), t);
   console.log("nothing open:", await shown());
-  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   console.log("Dock open:", await shown());
   await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(450);
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Hide Dock"]').click()); await p.waitForTimeout(500);
   console.log("Dock shut again (a subsection inside was left open):", await shown());
-  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   console.log("Dock reopened, its open subsection back too:", await p.evaluate(() => !!document.querySelector('#content [data-label="Rename Dock"]')), "| button:", await shown());
   await p.evaluate(() => Array.from(document.querySelectorAll("#content button.bi")).find((x) => x.textContent.trim() === "Collapse All Sections").click()); await p.waitForTimeout(500);
   console.log("after Collapse All:", await shown());

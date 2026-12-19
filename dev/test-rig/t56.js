@@ -26,7 +26,7 @@ const { chromium } = require("playwright");
   // section descriptions
   const descs = () => p.evaluate(() => Array.from(document.querySelectorAll("#content [data-ma-desc]")).map((d) => `${Math.round(d.getBoundingClientRect().height)}px "${d.textContent.slice(0, 32)}"`));
   console.log("descriptions, all shut:", JSON.stringify(await descs()));
-  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   console.log("descriptions, Dock open (19b: still shown):", JSON.stringify(await descs()));
 
   await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(400); await bar("Dock Appearance"); await p.waitForTimeout(400);

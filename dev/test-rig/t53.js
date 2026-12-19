@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
   const setDrop = (label, data) => p.evaluate(([label, data]) => { const el = Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith(label)); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.rgOptions)) f = f.return; f.memoizedProps.onChange({ data }); }, [label, data]);
   const labels = () => p.evaluate(() => { const l = Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent).filter(Boolean); const i = l.findIndex((x) => x.startsWith("Dock Rolls Out")); return l.slice(i, i + 1).concat(l.filter((x) => /Backdrop|Uniform/.test(x))); });
   const bar = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace("▸", "").trim() === t).pop().click(), t);
-  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(400); await bar("Dock Appearance"); await p.waitForTimeout(400);
   await bar("Advanced Appearance Settings"); await p.waitForTimeout(300); // (19a) the options below are advanced
   console.log("labels, backdrop off:", JSON.stringify(await labels()));

@@ -16,6 +16,7 @@ Needs Node.js 18 or newer.
     npm test              # builds the test bundle and runs every test; outputs go to test-rig/results/
     npm run bench         # CPU benchmark (about 3 minutes); compare with the table in ARCHITECTURE.md
     npm run typecheck     # type check of src/index.tsx, also reports unused variables
+    npm run check-backend # main.py's settings: fresh install, reloading, repairs, converting old files (Python only)
 
 To compare two versions of the code, run the tests on each and compare the folders:
 
@@ -92,7 +93,7 @@ Older tests are named by number only; the label in brackets is the build round t
 | t38 | Arrows on All Rows; hidden by keyboard/controller |
 | t40 | [18d] slim nested bars, template fallback list, defaults |
 | t41 | [18e] where new docks appear; Copy an Existing Dock |
-| t42 | [18f] Show Any/All Docks; the Main Dock's own bar |
+| t42 | [18f] the docks' master switch ("Turn on Docks" since 19d); every dock's own bar |
 | t43 | [18g] dividers under shut bars |
 | t44 | [18i] everything starts closed; one divider per group |
 | t45 | [18j] dividers by position, Collapse buttons, Help layout, tick sliders, dock breathing |
@@ -106,9 +107,16 @@ Older tests are named by number only; the label in brackets is the build round t
 | t55 | [audit] bottom-bar check: normal bar, bar that lets the mouse through, no bar, dock above the bar |
 | t56 | [19a] button tint inside the backdrop; Backdrop Opacity; simple/advanced appearance view and its order; Uniform Width for a column; roll-out direction from the corner; section descriptions |
 | t57 | [19c] Distance from Top/Bottom Edge Default marker per corner (top 5, bottom 1); fresh Main Dock at 1 |
+| t58 | [19d] every dock alike: fresh install's Main Dock, removing it, "Add a Dock", template then Location (+40 when taken; Copy skips it), the empty-dock placeholder, wording |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c.)
+
+Since 19d every dock is an entry in the `docks` list. Older tests still describe their docks the old way (the
+first dock's options at the top level, with its built-in Quick Access / keyboard / scroll buttons, plus
+`extraDocks`); `stub_api.js` converts that the way `main.py` converts old settings files, so they keep setting up
+the same docks. A test with no settings at all gets a fresh install's Main Dock (Home, Library, Quick Access,
+Keyboard). Every dock has its own bar in the panel: `window.__openBar(name)` (in `pre.js`) opens one if it is shut.
 
 Tip for tests that call a setting's `onChange` through React's internals: React keeps two copies of each
 component and one may be out of date. For dropdowns, use the copy whose `selectedOption` matches the page's
