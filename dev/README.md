@@ -110,7 +110,8 @@ Older tests are named by number only; the label in brackets is the build round t
 | t58 | [19d] every dock alike: fresh install's Main Dock, removing it, "Add a Dock", template then Location (+40 when taken; Copy skips it), the empty-dock placeholder, wording |
 | t59 | [19e/19f] dock gaps: bridged with Button Gaps at 0, mouse through with wider gaps, a backdrop takes the mouse (not while giving way to the bottom bar); a click in a small gap presses the nearer button |
 | t60 | [19f] matching Home icons (Steam-like stand-in), Top Left default 310, one dock group open at a time, docks back on top after a cover over the middle of the screen |
-| t61 | [19g] at a 1.46 screen scale every dock edge lands on a whole screen pixel (rows, columns, all corners, backdrop, rolled out); an opened dock group's bar stays put while the others close |
+| t61 | [19g] at a 1.46 screen scale every dock edge lands on a whole screen pixel (rows, columns, all corners, backdrop, rolled out); [19h] an opened dock group's bar moves up as the group above closes, but stops at the top of the screen |
+| t62 | [19h] tooltips drawn by the overlay (no `title` attributes; names such as "On-Screen Keyboard"; shown after 0.5 s, placed below / above / beside, gone on leaving or clicking; clock too); "Hide Advanced Appearance Settings" between up arrows; shutting a dock section (bar, its Collapse button, Collapse All Dock Sections) shuts its groups, Advanced Appearance Settings stay as chosen |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19g";
+const BUILD = "2026-12-19h";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2872,6 +2872,100 @@ const customGlyph = (b: CustomButton): ReactNode => {
 // Text on a custom button: the user's label, else the key combo.
 const customLabel = (b: CustomButton) =>
   b.label.trim() || (b.action ? SHORTCUTS.find((x) => x.id === b.action)?.label ?? "?" : comboLabel(b.keys));
+// A button's name for its tooltip: the user's own label, else a Steam shortcut's readable name (its option text
+// when the button shows only a symbol, such as ⌨ -> On-Screen Keyboard), else the keys it presses.
+const customTip = (b: CustomButton) => {
+  if (b.label.trim()) return b.label.trim();
+  if (!b.action) return comboLabel(b.keys);
+  const sc = SHORTCUTS.find((x) => x.id === b.action);
+  if (!sc) return "?";
+  return /[A-Za-z]/.test(sc.label) ? sc.label : sc.option.replace(/\s*\(.*\)$/, "");
+};
+
+// ---------- tooltips ----------
+// Our buttons' names are shown in a small box drawn by the overlay itself, not with the browser's own
+// "title" tooltip: that one is a separate little window on Linux, which Steam's screen (gamescope) has to
+// fit in above everything else when it appears. Ours is a plain element in the overlay, styled like Steam's.
+const TIP_DELAY = 500; // ms the pointer rests on a button before its name shows
+type TipSide = "below" | "above" | "left" | "right";
+type Tip = { text: string; r: DOMRect; side: TipSide };
+const TipBox: FC<Tip & { win: Window }> = ({ text, r, side, win }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const W = win.visualViewport?.width || win.innerWidth;
+    const H = win.visualViewport?.height || win.innerHeight;
+    const sideways = side === "left" || side === "right";
+    let x = sideways ? (side === "right" ? r.right + 8 : r.left - 8 - w) : r.left + r.width / 2 - w / 2;
+    let y = sideways ? r.top + r.height / 2 - h / 2 : side === "below" ? r.bottom + 8 : r.top - 8 - h;
+    x = Math.min(Math.max(x, 4), W - w - 4);
+    y = Math.min(Math.max(y, 4), H - h - 4);
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    el.style.visibility = "visible";
+  }, [text, r, side, win]);
+  return (
+    <div
+      ref={ref}
+      data-ma-tip=""
+      style={{
+        position: "fixed",
+        left: 0,
+        top: 0,
+        visibility: "hidden",
+        pointerEvents: "none",
+        zIndex: 2147483647,
+        padding: "5px 9px",
+        borderRadius: 4,
+        background: "rgba(35,38,46,.96)",
+        color: "#dcdedf",
+        fontSize: 13,
+        lineHeight: "16px",
+        whiteSpace: "nowrap",
+        boxShadow: "0 2px 8px rgba(0,0,0,.5)",
+      }}
+    >
+      {text}
+    </div>
+  );
+};
+// tip.bind(text, side) goes on a button (spread into its props); tip.el is drawn next to it (outside anything
+// moved by a transform, which would shift a fixed box). side "auto": below or above, whichever half of the
+// screen the button is in (or beside it, toward the middle, for buttons in a column).
+function useTip(win: Window | null) {
+  const [tip, setTip] = useState<Tip | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => win?.clearTimeout(timer.current), [win]);
+  const hide = () => {
+    win?.clearTimeout(timer.current);
+    setTip(null);
+  };
+  const bind = (text: string, side: TipSide | "auto" | "beside") => ({
+    "aria-label": text,
+    onMouseEnter: (e: { currentTarget: HTMLElement }) => {
+      const el = e.currentTarget;
+      if (!win) return;
+      win.clearTimeout(timer.current);
+      timer.current = win.setTimeout(() => {
+        if (!el.isConnected) return;
+        const r = el.getBoundingClientRect();
+        const s: TipSide =
+          side === "auto"
+            ? r.top + r.height / 2 < win.innerHeight / 2 ? "below" : "above"
+            : side === "beside"
+              ? r.left + r.width / 2 < win.innerWidth / 2 ? "right" : "left"
+              : side;
+        setTip({ text, r, side: s });
+      }, TIP_DELAY);
+    },
+    onMouseLeave: hide,
+  });
+  return { bind, hide, el: tip && win ? <TipBox {...tip} win={win} /> : null };
+}
+
 // Width of a custom button, grown to fit its text.
 const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W + (/BRIGHTNESS/.test(b.keys[0]) ? 6 : 0) : Math.max(BTN_W, 18 + customLabel(b).length * 8));
 
@@ -3251,6 +3345,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     };
   }, [win, doc, s.dockEnabled, index]);
 
+  const tip = useTip(win);
   const customs = s.customButtons;
   // a dock without buttons shows nothing, except its placeholder while its settings are being worked on
   const empty = customs.length === 0;
@@ -3415,9 +3510,10 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
             key={b.id}
             className={`ma-btn ma-custom${breathing === b.id || wholeDock ? " ma-breathe" : ""}`}
             style={btnW(px(customW(b)))}
-            title={b.action ? customLabel(b) : comboLabel(b.keys)}
+            {...tip.bind(customTip(b), s.dockVertical ? "beside" : "auto")}
             onMouseDown={noFocus}
             onClick={() => {
+              tip.hide();
               if (b.action) runShortcut(b.action, doc);
               else pressKeys(b.keys).catch(() => {});
             }}
@@ -3431,6 +3527,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           </div>
         )}
       </div>
+      {tip.el}
     </>
   );
 };
@@ -3493,6 +3590,7 @@ const ClockButton: FC<{ doc: Document }> = ({ doc }) => {
   const elRef = useRef<HTMLElement | null>(null);
   const keyRef = useRef("");
   const itemCache = useRef<{ el: HTMLElement; t: number; box: HTMLElement; radius: string } | null>(null);
+  const tip = useTip(doc.defaultView);
 
   useSafeEffect(() => {
     const win = doc.defaultView;
@@ -3552,22 +3650,28 @@ const ClockButton: FC<{ doc: Document }> = ({ doc }) => {
 
   if (!s.clockButton || !box) return null;
   return (
-    <button
-      data-ma="1"
-      className="ma-clock"
-      title="Quick Access Menu"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => toggleQam(e.currentTarget.ownerDocument)}
-      style={{
-        position: "fixed",
-        left: box.left,
-        top: box.top,
-        width: box.width,
-        height: box.height,
-        borderRadius: box.radius,
-        zIndex: 2147483645,
-      }}
-    />
+    <>
+      <button
+        data-ma="1"
+        className="ma-clock"
+        {...tip.bind("Quick Access Menu", "below")}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          tip.hide();
+          toggleQam(e.currentTarget.ownerDocument);
+        }}
+        style={{
+          position: "fixed",
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          height: box.height,
+          borderRadius: box.radius,
+          zIndex: 2147483645,
+        }}
+      />
+      {tip.el}
+    </>
   );
 };
 
@@ -4452,20 +4556,22 @@ const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collaps
 // Custom Buttons; their ids start with `prefix`) is open, as that is when the dock's settings get long.
 const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }> = ({ prefix, label, bottomSeparator }) =>
   useAnyOpen((k) => k.startsWith(prefix)) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
-// Keeps `el` where it is on screen for `ms` while things above it change height (siblings closing), by scrolling
-// its scrolling container along; so the bar just clicked stays under the pointer instead of the panel jumping.
-function keepInPlace(el: HTMLElement | null, ms: number) {
+// While things above `el` shrink (siblings closing) for `ms`, the panel moves up naturally, but `el` never goes
+// above the top of its scrolling area: once it reaches the top it stops there (its scrolling container is scrolled
+// back by the rest). So a group opened under a long open one ends with its own bar at the top, on screen.
+function stopAtTop(el: HTMLElement | null, ms: number) {
   const w = el?.ownerDocument.defaultView;
   if (!el || !w) return;
   let sc: HTMLElement | null = el.parentElement;
   while (sc && !(/(auto|scroll)/.test(w.getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
-  const scroller = sc ?? (el.ownerDocument.scrollingElement as HTMLElement | null);
+  const page = el.ownerDocument.scrollingElement as HTMLElement | null;
+  const scroller = sc ?? page;
   if (!scroller) return;
-  const y0 = el.getBoundingClientRect().top;
   const end = Date.now() + ms;
   const step = () => {
-    const dy = el.getBoundingClientRect().top - y0;
-    if (Math.abs(dy) > 0.5) scroller.scrollTop += dy;
+    const top = scroller === page ? 0 : scroller.getBoundingClientRect().top;
+    const over = top - el.getBoundingClientRect().top; // how far the bar is above the top
+    if (over > 0.5) scroller.scrollTop -= over;
     if (Date.now() < end) w.requestAnimationFrame(step);
   };
   w.requestAnimationFrame(step);
@@ -4534,6 +4640,15 @@ const Collapsible: FC<{
       openNowChanged();
     };
   }, [open]);
+  // Shutting a group (its bar, a "Collapse ..." button or "Collapse All ...") also shuts the groups inside it
+  // (their ids start with this one's and a dash: a dock's Dock Location, Dock Appearance and Custom Buttons),
+  // so it opens again tidy. Session choices such as Advanced Appearance Settings are left as they are.
+  const openBefore = useRef(open);
+  useSafeEffect(() => {
+    if (openBefore.current && !open) collapseAll((k) => k.startsWith(`${key}-`));
+    openBefore.current = open;
+    return undefined;
+  }, [open]);
   useSafeEffect(() => {
     const shut = (match: KeyMatch) => {
       if (match(key)) setOpenState(false);
@@ -4552,7 +4667,7 @@ const Collapsible: FC<{
       else openGroups.delete(key);
       if (n && !o && closes?.length) {
         window.setTimeout(() => {
-          keepInPlace(rowRef.current, 500); // the siblings close (0.3 s) above or below: this bar stays put
+          stopAtTop(rowRef.current, 600); // the siblings close (0.3 s): the panel moves up, this bar stops at the top
           collapseAll((k) => closes.includes(k));
         }, 0);
       }
@@ -4574,7 +4689,7 @@ const Collapsible: FC<{
   // shut section, an open one ends with its own last row's line.
   const barRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null); // a nested group's bar (see keepInPlace)
+  const rowRef = useRef<HTMLDivElement>(null); // a nested group's bar (see stopAtTop)
   // Steam's normal gap between sections looks too big under a row of shut sections. The real spacing
   // is measured on screen and the next section pulled up, so the space after this section's line
   // matches the space between its title and its bar (whatever sizes Steam and CSS themes use).
@@ -5064,7 +5179,16 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 )}
                 <PanelSectionRow>
                   <ButtonItem layout="below" onClick={() => setAdv(!adv)}>
-                    {adv ? "Hide Advanced Appearance Settings" : "Advanced Appearance Settings"}
+                    {adv ? (
+                      // hiding works like the "Collapse ..." buttons, so it wears their up arrows
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        {upMark}
+                        Hide Advanced Appearance Settings
+                        {upMark}
+                      </span>
+                    ) : (
+                      "Advanced Appearance Settings"
+                    )}
                   </ButtonItem>
                 </PanelSectionRow>
               </Collapsible>

@@ -1,5 +1,7 @@
 // 19g: on a fractional screen scale (1.46, as on a Legion Go) every dock edge lands on a whole screen pixel: rows
-// and columns, all corners, with a backdrop, rolled out; an opened dock group's bar stays put while the others close.
+// and columns, all corners, with a backdrop, rolled out.
+// 19h: an opened dock group's bar moves up with the panel as the group above it closes, but stops at the top of the
+// screen (it used to stay put).
 const { chromium } = require("playwright");
 const DPR = 1.46;
 (async () => {
@@ -24,17 +26,28 @@ const DPR = 1.46;
     const worst = Math.max(...edges.map(off)); const r = d.querySelector("button").getBoundingClientRect();
     return `dock ${d.getAttribute("data-ma-dock")}: ${edges.length / 4 - 1} buttons, worst edge ${worst.toFixed(3)} screen px off a whole pixel | first button at ${r.left.toFixed(3)},${r.top.toFixed(3)} size ${r.width.toFixed(3)}x${r.height.toFixed(3)}`;
   }).join("\n"), DPR));
-  // keep the bar in place
+  // opening a group under a tall open one: the panel moves up, the opened bar stops at the top of the screen
+  // (room below the panel, as in Steam's long Quick Access panel, so the page can scroll freely)
+  await p.evaluate(() => document.body.appendChild(Object.assign(document.createElement("div"), { style: "height:4000px" })));
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
   await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(450);
   const barTop = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === t).getBoundingClientRect().top, t);
+  const clickBar = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === t).click(), t);
+  const scrollBarTo = async (t, y) => { const y0 = await barTop(t); await p.evaluate((v) => window.scrollTo(0, v), y0 + await p.evaluate(() => scrollY) - y); await p.waitForTimeout(200); };
   await p.evaluate(() => window.__openBar("Dock Appearance")); await p.waitForTimeout(450);
   await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === "Advanced Appearance Settings").click()); await p.waitForTimeout(400);
-  const y0 = await barTop("Custom Buttons");
-  await p.evaluate((y) => window.scrollTo(0, y - 300), y0 + await p.evaluate(() => scrollY)); await p.waitForTimeout(200);
-  const before = await barTop("Custom Buttons");
-  await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === "Custom Buttons").click()); await p.waitForTimeout(800);
-  console.log(`Custom Buttons bar on screen before opening it: ${Math.round(before)} px, after Dock Appearance (above, tall) closed: ${Math.round(await barTop("Custom Buttons"))} px`);
+  await scrollBarTo("Custom Buttons", 40); // near the top: the closing group above is taller than that
+  let before = await barTop("Custom Buttons");
+  await clickBar("Custom Buttons"); await p.waitForTimeout(900);
+  console.log(`Custom Buttons bar on screen before opening it: ${Math.round(before)} px, after Dock Appearance (above, tall) closed: ${Math.round(await barTop("Custom Buttons"))} px (top of the screen: 0)`);
+  // a short group above closing: the opened bar just moves up with the panel, as before 19g
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200);
+  await clickBar("Dock Location"); await p.waitForTimeout(600);
+  await scrollBarTo("Dock Appearance", 600);
+  before = await barTop("Dock Appearance");
+  const locH = await p.evaluate(() => { const bars = Array.from(document.querySelectorAll("#content button")); const a = bars.find((x) => x.textContent.replace("▸", "").trim() === "Dock Location").getBoundingClientRect(); const b2 = bars.find((x) => x.textContent.replace("▸", "").trim() === "Dock Appearance").getBoundingClientRect(); return b2.top - a.bottom; });
+  await clickBar("Dock Appearance"); await p.waitForTimeout(900);
+  console.log(`Dock Appearance bar before opening it: ${Math.round(before)} px (Dock Location above it open, ${Math.round(locH)} px of settings), after Dock Location closed: ${Math.round(await barTop("Dock Appearance"))} px`);
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();

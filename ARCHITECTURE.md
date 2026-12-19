@@ -264,7 +264,18 @@ from the window's exact size (`visualViewport`, not the rounded `innerWidth`), t
 shadow (a 1 px border is rounded to a whole CSS pixel, 1.46 screen pixels, and shifted the buttons half a pixel),
 and each dock is drawn on its own layer (`willChange`). Measured at 1.46 (t61): every edge within 0.14 of a screen
 pixel, against up to 0.5 before. Dock Size other than 100 % scales the dock as a whole and can put edges between
-pixels again.
+pixels again. The own layer costs nothing measurable (19f vs 19g on the benchmark page: one dock idle 0.39 / 0.40 %,
+pointer sweeping the dock 8.8 / 9.1 %; four docks idle 3.6 / 3.9 %, sweeping 12.8 / 12.2 %: noise), and hovering a dock
+neither creates nor removes layers (the layer count stays the same; only the dock's own small layer is redrawn).
+
+**Tooltips (`useTip`, `TipBox`, `customTip`).** Dock buttons and the clock button show their names in a small box
+the overlay draws itself (after 0.5 s on the button; below or above a button in a row, whichever half of the screen
+it is in; beside a column, toward the middle; kept on screen; gone on leaving or clicking). Not the browser's
+`title` tooltip: on Linux that is a separate little window, which Steam's screen (gamescope) has to fit in over
+everything, and a user saw animated library art (and the dock) flicker while hovering a dock. Names: the user's
+label, else a Steam shortcut's readable name (its menu text when the button shows only a symbol: ⌨ is "On-Screen
+Keyboard", ··· "Quick Access Menu"), else the keys. The same name is the button's `aria-label`. The box is drawn
+outside the dock's container, whose transform would shift a fixed box.
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
@@ -278,14 +289,18 @@ slider runs from see-through on the left to solid on the right. The outline (`do
 
 **A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
 Appearance, Custom Buttons (there is no group around them since 19e; only one of the three is open at a time,
-`Collapsible` `closes`; the bar just clicked stays where it is on screen while the others close, `keepInPlace`), then
-Remove This Dock. "Collapse <name>
-Section" (`DockCloser`) is offered at the end while one of the three groups is open.
+`Collapsible` `closes`), then Remove This Dock. "Collapse <name> Section" (`DockCloser`) is offered at the end while
+one of the three groups is open. When the group above closes, the panel moves up naturally, but the bar just clicked
+never goes above the top of the scrolling area: it stops there (`stopAtTop`; 19g kept it fixed in place instead,
+19h went back to the natural movement at the user's request, with only this limit). Shutting any group also shuts
+the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
+or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
+is not a group (`advancedShown`), so it stays as the user left it.
 
 **Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only
 Button Layout, Button Tint, Apply a Stroke Around Button, Dock Backdrop and Backdrop Tint (plus All Buttons Uniform
 Width when the layout is a column). "Advanced Appearance Settings" at the bottom shows everything else (and turns
-into "Hide Advanced Appearance Settings"); remembered per dock until Steam / the plugin restarts. The roll-out
+into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons); remembered per dock until Steam / the plugin restarts. The roll-out
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
 choosing roll-out again on a dock that already rolls out keeps the user's direction.
@@ -409,5 +424,7 @@ Larger changes not made, for discussion (each is safe to leave as it is):
 ## Known limits / not verified on real Steam
 
 Accessibility-page shortcut detection, the exact cause of the dock being unclickable over Steam's left menu
-(handled generically), web-browser keyboard on real Steam, the magnifier (no working method). Check the log lines
+(handled generically), web-browser keyboard on real Steam, the magnifier (no working method), the flicker of
+animated library art (SteamGridDB animated covers and heroes) while hovering a dock (it also happens without the
+plugin; the browser tooltip was removed as the likeliest trigger in our code, see Tooltips). Check the log lines
 named above first.
