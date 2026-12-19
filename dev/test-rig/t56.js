@@ -58,8 +58,12 @@ const { chromium } = require("playwright");
   // roll-out direction follows the corner each time the dock is switched to roll-out
   await bar("Dock Location"); await p.waitForTimeout(400);
   for (const [corner, before] of [["bottomLeft", "down"], ["topRight", "up"], ["bottomRight", "left"]]) {
+    // (19f) one of the dock's groups at a time: Dock Appearance for the roll-out setting, Dock Location for the corner
+    await p.evaluate(() => window.__openBar("Dock Appearance")); await p.waitForTimeout(450);
     await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(250); // let the panel redraw ("Hover Spot Corner" -> "Dock Corner")
+    await p.evaluate(() => window.__openBar("Dock Location")); await p.waitForTimeout(450);
     await setDrop(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).some((x) => x.textContent.startsWith("Dock Corner")) ? "Dock Corner" : "Hover Spot Corner"), corner); await p.waitForTimeout(150);
+    await p.evaluate(() => window.__openBar("Dock Appearance")); await p.waitForTimeout(450);
     if (before) { await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await setDrop("Roll Out Direction", before); await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(150); }
     await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(250);
     console.log(`switched to roll-out at ${corner} (direction was ${before}), sent ${await sent()} ->`, await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Roll Out Direction")).getAttribute("data-sel")));

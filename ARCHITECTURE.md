@@ -202,14 +202,27 @@ left-corner dock slides right as if "Distance to Side Edge" were 240 (`STEAM_MEN
 Go, 220 clears the menu and 240 leaves the whole first button clickable); if the setting is already that far it does
 not move.
 
+**Steam's icons (`scanSteamIcons`, `startIconScan`, `useSteamIcons`).** Shortcut buttons borrow Steam's own icons
+from its menus, which may not exist yet when the docks first draw; until then a stand-in is shown (`FALLBACK_ICONS`;
+the house is drawn like Steam's). One shared scan looks every 5 s for a minute, and every icon redraws itself when
+one is found (`ShortcutIcon` uses `useSteamIcons`), so two docks showing the same shortcut always match.
+
+**Staying on top (`promoteToTopLayer`, the dock's 1 s probe).** If something else goes to the browser's top layer
+above the overlay, the probe puts the overlay back on top (at most every 3 s) and logs `dock N: covered by ...`. Only
+a cover over the whole screen (screen saver, loading screen) is left alone. Until 19f anything over 80 % of the
+screen counted as such a cover, and once Steam's page area between its bars went above the overlay, hiding every dock
+except where the bars are.
+
 **Dock hit-testing (`Dock`, "blocked" logic).** Steam's left-hand menu panel can be in front of the dock for *input*
 while the dock is drawn above it: buttons showed no hover and ignored clicks. The dock therefore tests the pointer
 against its own button rectangles at window level and, only when the event is not already going to the button,
-lights it up and calls `click()`. The first blocked event is logged (`dock blocked by ...`) naming the culprit.
+lights it up and calls `click()`. The first blocked event is logged (`dock N: blocked by ...`), naming what took
+the mouse, the button's position and the screen's devicePixelRatio (this line had gone missing and is back in 19f).
 
 **Dock default positions (`MAIN_DOCK`, `newDockPos`, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`).** The defaults are
 chosen to interfere as little as possible with what Steam shows on screen, including things that only appear
-sometimes. Each corner has its own: left corners 240 from the side (clear of Steam's left-hand menu), top right 390
+sometimes. Each corner has its own: bottom left 240 from the side (clear of Steam's left-hand menu), top left 310
+(also clear of this plugin's own settings panel when it is open), top right 390
 (clear of the top bar's icons and of notifications, which pop up top right), bottom right 575 (clear of the
 option/button prompts along the bottom); top corners 5 from the edge and bottom corners 1 (measured on a Legion Go
 in December 2026, when 4 no longer lined up; the icons line up with the taskbars at default size). A fresh
@@ -231,12 +244,15 @@ cheap, the bar is looked for once per check (just above the bottom-centre of the
 must cover; the middles of the dock's low buttons are tried too in case that spot lets the mouse through), and only
 dock points inside the bar are examined.
 
-**An always-visible dock and the mouse (`data-passthru`, `--ma-gap`).** The dock itself lets the mouse through to
-Steam; only its buttons take it. Each button's hit area also reaches halfway into the gap on either side (an
-invisible `::before`), so sliding the pointer across the dock never touches Steam underneath. Before 19e the gaps
-let the mouse through, and whatever Steam showed there (the search bar, in a top corner) lit up between buttons
-while panning. A click in a gap presses the nearer button. A button giving way to Steam's bottom bar lets the mouse
-through, its half-gaps included. (A roll-out dock takes the mouse over its whole capsule while rolled out.)
+**An always-visible dock and the mouse (`data-passthru`, `data-bridge`, `data-catch`, `--ma-gap`).** The dock
+itself lets the mouse through to Steam; only its buttons take it, so with wider Button Gaps things behind the dock
+can be pointed at and clicked between the buttons (the user's choice). With Button Gaps at 0, each button's hit area
+reaches halfway into the small gap on either side (an invisible `::before`), so sliding the pointer across the dock
+never touches Steam underneath (whatever Steam showed there, such as the search bar in a top corner, lit up between
+buttons while panning); a click there presses the nearer button. With Dock Backdrop on, the whole capsule takes the
+mouse, except while a button gives way to Steam's bottom bar (`data-giving`), so the bar stays usable. A button
+giving way lets the mouse through, its half-gaps included. (A roll-out dock takes the mouse over its whole capsule
+while rolled out.)
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
@@ -249,7 +265,8 @@ slider runs from see-through on the left to solid on the right. The outline (`do
 1 px). `dockUniform` makes every button in a column as wide as the widest. `dockGap` adds px to the normal gap (`GAP`).
 
 **A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
-Appearance, Custom Buttons (there is no group around them since 19e), then Remove This Dock. "Collapse <name>
+Appearance, Custom Buttons (there is no group around them since 19e; only one of the three is open at a time,
+`Collapsible` `closes`), then Remove This Dock. "Collapse <name>
 Section" (`DockCloser`) is offered at the end while one of the three groups is open.
 
 **Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only

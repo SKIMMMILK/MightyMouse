@@ -18,17 +18,20 @@ const { chromium } = require("playwright");
   const sepBtn = (t) => p.evaluate((t) => { const el = window.__bar(t); return el ? window.__sepOf(el) : "missing"; }, t);
   await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(500);
   await click("Arrow Appearance and Customization"); await click("Chord Customization"); await click("Main Dock"); await p.waitForTimeout(500);
-    await click("Dock Location"); await click("Dock Appearance"); await click("Custom Buttons"); await p.waitForTimeout(500);
-  await click("Advanced Appearance Settings"); await p.waitForTimeout(300); // (19a) Dock Size etc. are advanced
+  // (19f) only one of a dock's three groups is open at a time: each is opened where it is measured
+  const group = async (t) => { await p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === t); if (b && !/90deg/.test(b.querySelector("span")?.style.transform || "")) b.click(); }, t); await p.waitForTimeout(500); };
+  await group("Dock Location");
   console.log("last rows lose their line:", JSON.stringify({
     arrowLast: await sepLabel("Game Row Arrow Position"), arrowMiddle: await sepLabel("Fixed Button Size"),
     chordLast: await sepLabel("Chord Hold Time (ms)"),
     dockLocationLast: await p.evaluate(() => { const els = Array.from(document.querySelectorAll("#content [data-label]")).filter((x) => x.getAttribute("data-label") === "Distance from Side Edge"); return window.__sepOf(els[0].parentElement.nextElementSibling?.querySelector("[data-label]") || els[0]); }),
-    dockAppearanceShapeOnHover: await sepLabel("Button Shape Only on Hover"), // no longer last: keeps its line
+    dockAppearanceShapeOnHover: await (async () => { await group("Dock Appearance"); await click("Advanced Appearance Settings"); await p.waitForTimeout(300); return sepLabel("Button Shape Only on Hover"); })(), // no longer last: keeps its line
     dockAppearanceLast: await sepBtn("Hide Advanced Appearance Settings"), // (19a) the last row: no line
-    addButton: await sepBtn("Add Another Custom Button"), collapseButton: await sepBtn("Collapse this Custom Buttons List"),
+    addButton: await (async () => { await group("Custom Buttons"); return sepBtn("Add Another Custom Button"); })(), collapseButton: await sepBtn("Collapse this Custom Buttons List"),
   }));
+  await group("Dock Location");
   console.log("top/bottom slider:", await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => { const f = window.__fiber(x).return; return f.memoizedProps.tick === undefined && f.memoizedProps.max === 200 && f.memoizedProps.step === 1; }); const f = window.__fiber(el).return; return JSON.stringify({ count: f.memoizedProps.notchCount, labels: f.memoizedProps.notchLabels, reset: f.memoizedProps.resetValue, ticks: f.memoizedProps.notchTicksVisible }); }));
+  await group("Dock Appearance");
   console.log("dock size shows its number:", await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Dock Size (%)"); return window.__fiber(el).return.memoizedProps.showValue === true; }));
   const size = await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Dock Size (%)"); const f = window.__fiber(el).return; f.memoizedProps.onChange(105); return JSON.stringify({ max: f.memoizedProps.max, count: f.memoizedProps.notchCount, labels: f.memoizedProps.notchLabels }); });
   await p.waitForTimeout(200);
@@ -43,6 +46,7 @@ const { chromium } = require("playwright");
   await p.evaluate(() => window.__bar("Dock 2").dispatchEvent(new MouseEvent("mouseout", { bubbles: true }))); await p.waitForTimeout(300);
   console.log("pointer off:", await breath());
   // Collapse this Custom Buttons List
+  await group("Custom Buttons");
   await click("Collapse this Custom Buttons List"); await p.waitForTimeout(500);
   console.log("custom buttons list collapsed:", await p.evaluate(() => !window.__bar("Add Another Custom Button")));
   // Help

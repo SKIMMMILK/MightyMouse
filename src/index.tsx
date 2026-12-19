@@ -45,7 +45,7 @@ import {
 import { createPortal } from "react-dom";
 import * as DeckyUI from "@decky/ui";
 import {
-  FaArrowLeft, FaBell, FaBolt, FaCog, FaDownload, FaHome, FaImage, FaMusic, FaPlug, FaPowerOff,
+  FaArrowLeft, FaBell, FaBolt, FaCog, FaDownload, FaImage, FaMusic, FaPlug, FaPowerOff,
   FaQuestionCircle, FaSearchPlus, FaShoppingCart, FaSteam, FaThLarge, FaUniversalAccess, FaUserFriends,
 } from "react-icons/fa";
 
@@ -141,8 +141,14 @@ const MENU_LABELS: Record<string, string[]> = {
   chat: ["Friends & Chat", "Friends"], settings: ["Settings"], power: ["Power"],
 };
 const QAM_TABS: Record<string, number> = { "q-notif": 0, "q-settings": 4, "q-perf": 5, "q-music": 7, "q-help": 6, "q-decky": 999 };
+// A house drawn like Steam's own Home icon (no roof overhang), so the stand-in matches it.
+const HouseIcon: FC<{ size?: number }> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 3l9 7.2V21h-6.5v-6.5h-5V21H3V10.2z" />
+  </svg>
+);
 const FALLBACK_ICONS: Record<string, FC<{ size?: number }>> = {
-  home: FaHome, library: FaThLarge, store: FaShoppingCart, media: FaImage, downloads: FaDownload,
+  home: HouseIcon, library: FaThLarge, store: FaShoppingCart, media: FaImage, downloads: FaDownload,
   chat: FaUserFriends, settings: FaCog, power: FaPowerOff, steammenu: FaSteam, back: FaArrowLeft,
   "q-notif": FaBell, "q-settings": FaCog, "q-perf": FaBolt, "q-music": FaMusic, "q-help": FaQuestionCircle,
   "q-decky": FaPlug, screenreader: FaUniversalAccess, magnifier: FaSearchPlus,
@@ -209,7 +215,30 @@ function scanSteamIcons(main: Window) {
 }
 // The icon for a shortcut: Steam's own if it was found, else the standard one.
 const DOCK_FN_GLYPHS: Record<string, string> = { "scroll-left": "‹", "scroll-right": "›", qam: "···", osk: "⌨" };
+// Re-draws the calling component when more of Steam's icons have been found (see scanSteamIcons).
+function useSteamIcons() {
+  const [, tick] = useState(0);
+  useSafeEffect(() => {
+    const f = () => tick((n) => n + 1);
+    iconListeners.add(f);
+    return () => {
+      iconListeners.delete(f);
+    };
+  }, []);
+}
+// Looks for Steam's icons now and every 5 s for a minute (once at a time, shared by every dock).
+let iconScanUntil = 0;
+function startIconScan(win: Window) {
+  if (Date.now() < iconScanUntil) return;
+  iconScanUntil = Date.now() + 61000;
+  scanSteamIcons(win);
+  const t = win.setInterval(() => scanSteamIcons(win), 5000);
+  win.setTimeout(() => win.clearInterval(t), 61000);
+}
+// Every icon follows Steam's icons on its own, so two docks showing the same shortcut always match (a dock
+// that was not redrawn when an icon was found used to keep the stand-in icon).
 const ShortcutIcon: FC<{ id: string }> = ({ id }) => {
+  useSteamIcons();
   if (id === "q-mm") return <MightyIcon size={17} />;
   if (id === "audio-out") return AUDIO_CYCLE_GLYPH;
   if (DOCK_FN_GLYPHS[id]) {
@@ -412,9 +441,10 @@ type Settings = {
 // reset goes back to), measured on a Legion Go so the dock's buttons line up with Steam's bars: 5 from the top,
 // 1 from the bottom. Switching corners keeps the user's distance; only the marker moves.
 const TOP_BOTTOM_DEFAULT: Record<Anchor, number> = { topLeft: 5, topRight: 5, bottomLeft: 1, bottomRight: 1 };
-// The usual Distance from Side Edge for each corner (Default marker / reset, as above). Left corners: clear of
-// Steam's left-hand menu. Top right: clear of the top bar's icons. Bottom right: clear of the button prompts.
-const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 240, bottomLeft: 240, topRight: 390, bottomRight: 575 };
+// The usual Distance from Side Edge for each corner (Default marker / reset, as above). Bottom left: clear of
+// Steam's left-hand menu. Top left: also clear of the plugin's own settings panel when it is open (310). Top
+// right: clear of the top bar's icons. Bottom right: clear of the button prompts.
+const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 310, bottomLeft: 240, topRight: 390, bottomRight: 575 };
 // A dock added to a corner starts at that corner's defaults; if a dock already sits exactly there, the new one
 // goes 40 further from the top/bottom edge (then 80...). A dock the user has moved does not count.
 const NEW_DOCK_STEP = 40;
@@ -756,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19e";
+const BUILD = "2026-12-19f";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2716,18 +2746,21 @@ const CSS = `
   50%{box-shadow:inset 0 0 0 2px rgba(160,205,255,.95),0 0 14px 4px rgba(110,170,255,.75)}}
 .ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
 [data-passthru]>.ma-btn{pointer-events:auto;position:relative}
-/* An always-visible dock lets the mouse through to Steam except on its buttons. Each button's hit area reaches
-   halfway into the gap on either side (--ma-gap), so sliding across the dock never touches Steam underneath
-   (which lit up between buttons); a click in a gap presses the nearer button. A button giving way to Steam's
-   bottom bar (data-yield) lets the mouse through, its half-gaps included (they inherit its pointer-events). */
-[data-passthru]>.ma-btn::before{content:"";position:absolute;top:0;bottom:0;left:calc(var(--ma-gap) / -2);
-  right:calc(var(--ma-gap) / -2)}
-[data-passthru]>.ma-btn:first-child::before{left:0}
-[data-passthru]>.ma-btn:last-child::before{right:0}
-[data-passthru][data-vertical]>.ma-btn::before{left:0;right:0;top:calc(var(--ma-gap) / -2);
+/* An always-visible dock lets the mouse through to Steam except on its buttons, so with wider Button Gaps
+   things behind the dock can be pointed at and clicked between them. With Button Gaps at 0 (data-bridge) each
+   button's hit area reaches halfway into the small gap on either side (--ma-gap), so sliding across the dock
+   never touches Steam underneath (it lit up between buttons); a click there presses the nearer button. With a
+   backdrop (data-catch) the whole capsule takes the mouse, except while a button gives way to Steam's bottom
+   bar (data-giving). A button giving way (data-yield) lets the mouse through, its half-gaps included. */
+[data-passthru][data-bridge]>.ma-btn::before{content:"";position:absolute;top:0;bottom:0;
+  left:calc(var(--ma-gap) / -2);right:calc(var(--ma-gap) / -2)}
+[data-passthru][data-bridge]>.ma-btn:first-child::before{left:0}
+[data-passthru][data-bridge]>.ma-btn:last-child::before{right:0}
+[data-passthru][data-bridge][data-vertical]>.ma-btn::before{left:0;right:0;top:calc(var(--ma-gap) / -2);
   bottom:calc(var(--ma-gap) / -2)}
-[data-passthru][data-vertical]>.ma-btn:first-child::before{top:0}
-[data-passthru][data-vertical]>.ma-btn:last-child::before{bottom:0}
+[data-passthru][data-bridge][data-vertical]>.ma-btn:first-child::before{top:0}
+[data-passthru][data-bridge][data-vertical]>.ma-btn:last-child::before{bottom:0}
+[data-passthru][data-catch]:not([data-giving]){pointer-events:auto!important}
 .ma-btn[data-yield]{pointer-events:none!important;opacity:.3}
 .ma-btn.ma-empty{pointer-events:none!important;cursor:default;background:rgba(0,0,0,.6)!important;
   text-align:center;line-height:34px}
@@ -2864,6 +2897,13 @@ function isClickable(win: Window, el: HTMLElement): boolean {
     return false;
   }
 }
+// A short name for an element in the log: tag, first two classes, and its size.
+function describeEl(el: Element | null): string {
+  if (!el) return "nothing";
+  const cls = typeof el.className === "string" ? el.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".") : "";
+  const r = el.getBoundingClientRect();
+  return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} (${Math.round(r.width)}x${Math.round(r.height)})`;
+}
 // The topmost element under a point that is not part of this plugin's overlay.
 function steamElementAt(doc: Document, x: number, y: number): HTMLElement | null {
   for (const el of doc.elementsFromPoint(x, y)) {
@@ -2916,21 +2956,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   // only this dock rolls out: for its own buttons, or its own bar
   const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
   const shown = peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
-  // Steam's own icons for shortcut buttons: look for them a few times (Steam's menus may not exist yet)
-  const [, iconTick] = useState(0);
+  // Steam's own icons for shortcut buttons: looked for a few times (Steam's menus may not exist yet)
   const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
   useSafeEffect(() => {
-    if (!needIcons || !win) return undefined;
-    const f = () => iconTick((n) => n + 1);
-    iconListeners.add(f);
-    scanSteamIcons(win);
-    const t = win.setInterval(() => scanSteamIcons(win), 5000);
-    const stop = win.setTimeout(() => win.clearInterval(t), 61000);
-    return () => {
-      iconListeners.delete(f);
-      win.clearInterval(t);
-      win.clearTimeout(stop);
-    };
+    if (needIcons && win) startIconScan(win);
+    return undefined;
   }, [needIcons, win]);
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
@@ -3016,6 +3046,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
         } else if (b.hasAttribute("data-yield")) b.removeAttribute("data-yield");
       });
       const key = notes.join(" ");
+      panel.toggleAttribute("data-giving", key !== ""); // a backdrop then lets the mouse through too (CSS)
       if (key !== last) {
         last = key;
         logDebug(`dock ${index + 1}: buttons giving way to Steam's bottom bar: ${key || "none"}`).catch(() => {});
@@ -3049,6 +3080,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     let hot: HTMLElement | null = null;
     let reassertedAt = 0;
     let inertLogged = false;
+    let coveredLogs = 0;
+    let blockedLogged = false;
     const setHot = (b: HTMLElement | null) => {
       if (hot === b) return;
       hot?.removeAttribute("data-hot");
@@ -3075,7 +3108,16 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       }
       return null;
     };
-    const onMove = (e: MouseEvent) => setHot(buttonAt(e));
+    const onMove = (e: MouseEvent) => {
+      const b = buttonAt(e);
+      if (b && !blockedLogged) {
+        // the pointer is over a dock button but the mouse goes to something else: name it, once
+        blockedLogged = true;
+        const r = b.getBoundingClientRect();
+        logDebug(`dock ${index + 1}: blocked by ${describeEl(e.target as Element | null)} in ${(e.target as Node | null)?.ownerDocument === doc ? "this window" : "another Steam window"}; button at ${r.left},${r.top} (${r.width}x${r.height}), devicePixelRatio ${win.devicePixelRatio}`).catch(() => {});
+      }
+      setHot(b);
+    };
     // presses and releases over a blocked button must not reach the panel underneath
     // (it would treat them as "click outside" and close itself)
     const swallow = (e: MouseEvent) => {
@@ -3177,11 +3219,14 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       const top = doc.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)[0];
       if (top && !root.contains(top)) {
         // A full-screen cover (Steam's screen saver, a loading screen) is left alone: re-promoting
-        // under it is pointless, and it kept the overlay busy while Steam sat idle.
+        // under it is pointless, and it kept the overlay busy while Steam sat idle. It must really cover
+        // the whole screen: Steam's page area between its top and bottom bars once went above the overlay
+        // and, at 80 % or more of the screen, was taken for such a cover, so the docks stayed behind it.
         const tr = top.getBoundingClientRect();
-        const fullScreen = tr.width >= win.innerWidth * 0.8 && tr.height >= win.innerHeight * 0.8;
+        const fullScreen = tr.width >= win.innerWidth - 2 && tr.height >= win.innerHeight - 2;
         if (!fullScreen && Date.now() - reassertedAt > 3000) {
           reassertedAt = Date.now();
+          if (coveredLogs++ < 5) logDebug(`dock ${index + 1}: covered by ${describeEl(top)}; put back on top`).catch(() => {});
           promoteToTopLayer(root); // put the overlay back on top of whatever just went to the top layer
         }
       }
@@ -3345,6 +3390,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
         />
       )}
       <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} data-vertical={s.dockVertical ? "1" : undefined}
+        data-bridge={s.dockGap === 0 ? "1" : undefined} data-catch={s.dockBackdrop ? "1" : undefined}
         data-stroke={s.dockStroke ? "1" : undefined} className={cls} style={style}>
         {customs.map((b) => (
           <button
@@ -4426,16 +4472,18 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // onHover: called while the pointer (or controller focus) is on the bar.
 // description (top-level sections only): one sentence in small text between Steam's section title and the
 // bar, always shown.
+// closes: ids of sibling groups that shut when this one opens (only one of them open at a time).
 const Collapsible: FC<{
   title: string;
   id?: string;
   header?: boolean;
   description?: string;
+  closes?: string[];
   nested?: boolean;
   endLine?: boolean;
   onHover?: (on: boolean) => void;
   children?: ReactNode;
-}> = ({ title, id, header, description, nested, endLine, onHover, children }) => {
+}> = ({ title, id, header, description, closes, nested, endLine, onHover, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
@@ -4466,6 +4514,7 @@ const Collapsible: FC<{
       const n = f(o);
       if (n) openGroups.add(key);
       else openGroups.delete(key);
+      if (n && !o && closes?.length) window.setTimeout(() => collapseAll((k) => closes.includes(k)), 0);
       return n;
     });
   useSafeEffect(() => {
@@ -4696,7 +4745,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   onChange={(e) => upd({ dockName: e.target.value.slice(0, DOCK_NAME_MAX) })}
                 />
               </PanelSectionRow>
-              <Collapsible title="Dock Location" id={`${idp}loc`} nested>
+              <Collapsible title="Dock Location" id={`${idp}loc`} nested closes={[`${idp}app`, `${idp}custom`]}>
                 <PanelSectionRow>
                   <BelowDropdown
                     label={hover ? "Hover Spot Corner" : "Dock Corner"}
@@ -4744,7 +4793,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               </Collapsible>
               {/* Simple view: Button Layout, (Uniform Width for a column), Button Tint, Stroke, Dock Backdrop and
                   its tint. "Advanced Appearance Settings" adds everything else; the roll-out options come last. */}
-              <Collapsible title="Dock Appearance" id={`${idp}app`} nested>
+              <Collapsible title="Dock Appearance" id={`${idp}app`} nested closes={[`${idp}loc`, `${idp}custom`]}>
                 <PanelSectionRow>
                   <BelowDropdown
                     label="Button Layout"
@@ -4977,7 +5026,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   </ButtonItem>
                 </PanelSectionRow>
               </Collapsible>
-              <Collapsible title="Custom Buttons" id={`${idp}custom`} nested>
+              <Collapsible title="Custom Buttons" id={`${idp}custom`} nested closes={[`${idp}loc`, `${idp}app`]}>
               {(frozenOrder
                 ? [...s.customButtons].sort((x, y) => {
                     const ix = frozenOrder.indexOf(x.id);
