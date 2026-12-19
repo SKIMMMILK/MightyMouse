@@ -219,7 +219,9 @@ dock points inside the bar are examined. Always-visible docks only take the mous
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
-switched on. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
+switched on. Its shape is defined once for rows and columns alike (`CAP_PAD_ALONG`, `CAP_PAD_ACROSS`, `CAP_RADIUS`:
+padding at the dock's two ends and along its long sides, and corner rounding), so a row is exactly a column turned
+on its side; change the look there. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
 early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The transparency is
 stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus it), so the
 slider runs from see-through on the left to solid on the right. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
@@ -234,9 +236,8 @@ options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll
 choosing roll-out again on a dock that already rolls out keeps the user's direction.
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
-text between Steam's section title and its bar while shut; it folds away (animated) while the section is open.
-The spacing code (`tighten`) measures from the description's text while it shows, so the gap after a shut
-section's line still equals the gap above its bar.
+text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the
+description's text (not its box), so the gap after a shut section's line still equals the gap above its bar.
 
 **Settings panel: groups, closers, breathing, peeking.** Every group starts closed and remembers being open for the
 session (`openGroups`). Closer buttons ("Collapse This Section", "Collapse All Sections"...) appear only while there is

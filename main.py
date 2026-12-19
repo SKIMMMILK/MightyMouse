@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-19a"
+BUILD = "2026-12-19b"
 
 DEFAULTS = {
     "arrows": True,

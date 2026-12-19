@@ -780,7 +780,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19a";
+const BUILD = "2026-12-19b";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2770,8 +2770,11 @@ const CSS = `
 const BTN_W = 40;
 const BTN_H = 34;
 const GAP = 6;
-const CAP_PAD_X = 8;
-const CAP_PAD_Y = 5;
+// The Dock Backdrop's shape, described along / across the dock's direction, so a row and a column get exactly
+// the same shape (a row is a column turned on its side). Change the look here, for both.
+const CAP_PAD_ALONG = 8; // padding at the two ends of the dock
+const CAP_PAD_ACROSS = 5; // padding along its two long sides
+const CAP_RADIUS = 18; // corner rounding
 const EDGE_GAP = 4;
 
 // Where the dock's hover zone sits, from the corner/offset settings and the window size.
@@ -3253,11 +3256,12 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
         background: s.backdropShade === "light" ? `rgba(92,98,110,${bdA.toFixed(2)})` : `rgba(14,16,21,${bdA.toFixed(2)})`,
         border: `1px solid rgba(255,255,255,${(0.14 * bdA).toFixed(3)})`,
         boxShadow: `0 4px 14px rgba(0,0,0,${(0.45 * bdA).toFixed(3)})`,
-        borderRadius: vertical ? 18 : 999,
+        borderRadius: CAP_RADIUS, // the same for a row and a column
       }
     : {};
-  const padTop = vertical ? CAP_PAD_X : CAP_PAD_Y; // capsule padding above / below the buttons
-  const padSide = vertical ? CAP_PAD_Y : CAP_PAD_X; // and at the sides
+  // capsule padding above / below the buttons, and at the sides (along / across the dock, see CAP_PAD_ALONG)
+  const padTop = vertical ? CAP_PAD_ALONG : CAP_PAD_ACROSS;
+  const padSide = vertical ? CAP_PAD_ACROSS : CAP_PAD_ALONG;
 
   if (!hover) {
     // with a backdrop the buttons stay exactly where they were: the capsule grows out around them
@@ -3279,9 +3283,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   } else {
     // A row (or column) inside a capsule, centred on the hover spot.
     const pw = vertical
-      ? (uniformW || Math.max(...widths)) + CAP_PAD_Y * 2
-      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2;
-    const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_X * 2 : BTN_H + CAP_PAD_Y * 2;
+      ? (uniformW || Math.max(...widths)) + CAP_PAD_ACROSS * 2
+      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_ALONG * 2;
+    const ph = vertical ? nBtn * BTN_H + (nBtn - 1) * (GAP + s.dockGap) + CAP_PAD_ALONG * 2 : BTN_H + CAP_PAD_ACROSS * 2;
     const cx = (L.zl + L.zr) / 2;
     const cy = (L.zt + L.zb) / 2;
     const clampX = (v: number) => Math.min(Math.max(v, 4), L.W - pw - 4);
@@ -3297,7 +3301,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       boxSizing: "border-box",
       width: pw,
       height: ph,
-      padding: vertical ? `${CAP_PAD_X}px ${CAP_PAD_Y}px` : `${CAP_PAD_Y}px ${CAP_PAD_X}px`,
+      padding: `${padTop}px ${padSide}px`,
       alignItems: vertical ? cross : "center",
       ...backdrop,
       clipPath: open || shown ? "inset(0 0 0 0)" : closed[s.rollDir],
@@ -4461,7 +4465,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // open, sliding down as it opens (see "dividers, by position" above).
 // onHover: called while the pointer (or controller focus) is on the bar.
 // description (top-level sections only): one sentence in small text between Steam's section title and the
-// bar, folding away while the section is open.
+// bar, always shown.
 const Collapsible: FC<{
   title: string;
   id?: string;
@@ -4538,10 +4542,10 @@ const Collapsible: FC<{
           r.selectNodeContents(el);
           return r.getBoundingClientRect();
         };
-        // the text just above the bar: the description while shown, otherwise this section's title (Steam's)
+        // the text just above the bar: the description if there is one, otherwise this section's title (Steam's)
         // (the description's text itself, not its box, whose padding is part of the gap)
         let above = bar.previousElementSibling;
-        if (above?.hasAttribute("data-ma-desc")) above = open ? above.previousElementSibling : above.querySelector("[data-ma-desc-text]");
+        if (above?.hasAttribute("data-ma-desc")) above = above.querySelector("[data-ma-desc-text]");
         const t = textBox(above);
         const btn = bar.firstElementChild ?? bar;
         const target = t ? Math.max(4, btn.getBoundingClientRect().top - t.bottom) : 12;
@@ -4570,23 +4574,10 @@ const Collapsible: FC<{
   const headerRow = header ? (
     <>
       {description && (
-        // folds away (like the section's own content) while the section is open
-        <div
-          data-ma-desc=""
-          style={{
-            display: "grid",
-            gridTemplateRows: open ? "0fr" : "1fr",
-            opacity: open ? 0 : 1,
-            transition: "grid-template-rows .3s ease, opacity .2s ease",
-          }}
-        >
-          <div style={{ overflow: "hidden", minHeight: 0 }}>
-            {/* close under the title, like a subtitle; then the usual gap down to the bar (with the bar's own
-                6 px padding), which the space after a shut section's line copies (see tighten above) */}
-            <div style={{ fontSize: 12, lineHeight: "16px", color: "#8b929a", paddingTop: 0, paddingBottom: 5 }}>
-              <span data-ma-desc-text="">{description}</span>
-            </div>
-          </div>
+        // always shown, open or shut; close under the title, like a subtitle, then the usual gap down to the
+        // bar (with the bar's own 6 px padding), which the space after a shut section's line copies (tighten)
+        <div data-ma-desc="" style={{ fontSize: 12, lineHeight: "16px", color: "#8b929a", paddingTop: 0, paddingBottom: 5 }}>
+          <span data-ma-desc-text="">{description}</span>
         </div>
       )}
       <div ref={barRef} style={{ paddingTop: 6, paddingBottom: 6, borderBottom: open ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
@@ -5185,7 +5176,7 @@ const Content: FC = () => {
 
       <PanelSection title="QAM Clock Shortcut">
         <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
-          description="Clicking the Clock on Steam opens the right Quick Access Menu">
+          description="Clicking the clock (^above this menu^) on Steam opens the right side Quick Access Menu">
         <PanelSectionRow>
           <ToggleField
             label="Clock Opens Quick Access"
@@ -5199,7 +5190,7 @@ const Content: FC = () => {
 
       <PanelSection title="Mouse Navigation">
         <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header
-          description="Added functionality for moving around the Steam Game Mode screen by swiping like a touchscreen or pressing on screen scroll buttons">
+          description="Options to scroll Steam menus left and right with on screen arrows or by dragging and swiping with middle mouse click">
         <PanelSectionRow>
           <ToggleField
             label="Middle Mouse Drag to Scroll Rows"
@@ -5305,7 +5296,7 @@ const Content: FC = () => {
 
       <PanelSection title="In-Game Steam Menu">
         <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
-          description="Pressing and holding mouse key combos brings up the Steam Menu in game">
+          description="Pressing and holding mouse key combos while in game brings up the Steam Menu">
         <PanelSectionRow>
           <ToggleField
             label="Mouse Chord for the Steam Menu"
@@ -5370,7 +5361,7 @@ const Content: FC = () => {
 
       <PanelSection title="Dock">
         <Collapsible title="Dock" id="sec:Dock" header
-          description="Customizable on screen clickable panels that send commands like media control, volume change, menu shortcuts and personal hotkeys">
+          description="Customizable on screen panels and buttons that send commands and keys to Steam. Media controls, brightness and volume, menu shortcuts, even keyboard inputs">
         {/* With more than one dock: a master switch first, and the Main Dock gets its own
             collapsible bar like the others. With only the Main Dock its settings are shown directly. */}
         {s.extraDocks.length > 0 && (

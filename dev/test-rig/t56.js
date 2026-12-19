@@ -27,7 +27,7 @@ const { chromium } = require("playwright");
   const descs = () => p.evaluate(() => Array.from(document.querySelectorAll("#content [data-ma-desc]")).map((d) => `${Math.round(d.getBoundingClientRect().height)}px "${d.textContent.slice(0, 32)}"`));
   console.log("descriptions, all shut:", JSON.stringify(await descs()));
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(500);
-  console.log("descriptions, Dock open:", JSON.stringify(await descs()));
+  console.log("descriptions, Dock open (19b: still shown):", JSON.stringify(await descs()));
 
   await bar("Dock Appearance, Location and Customization"); await p.waitForTimeout(400); await bar("Dock Appearance"); await p.waitForTimeout(400);
   console.log("simple view:", JSON.stringify(await appearance()));
@@ -58,7 +58,8 @@ const { chromium } = require("playwright");
   // roll-out direction follows the corner each time the dock is switched to roll-out
   await bar("Dock Location"); await p.waitForTimeout(400);
   for (const [corner, before] of [["bottomLeft", "down"], ["topRight", "up"], ["bottomRight", "left"]]) {
-    await setDrop("Dock Rolls Out or Always On", "always"); await setDrop("Dock Corner", corner); await p.waitForTimeout(150);
+    await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(250); // let the panel redraw ("Hover Spot Corner" -> "Dock Corner")
+    await setDrop(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).some((x) => x.textContent.startsWith("Dock Corner")) ? "Dock Corner" : "Hover Spot Corner"), corner); await p.waitForTimeout(150);
     if (before) { await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await setDrop("Roll Out Direction", before); await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(150); }
     await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(250);
     console.log(`switched to roll-out at ${corner} (direction was ${before}), sent ${await sent()} ->`, await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Roll Out Direction")).getAttribute("data-sel")));
