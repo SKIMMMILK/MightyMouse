@@ -357,9 +357,97 @@ async function toggleScreenReader() {
   }
 }
 // The magnifier is switched by Steam outside its settings (pressing it changed no setting and made no
-// call a plugin can see), so for now this button does nothing.
+// call a plugin can see), so for now this button does nothing but write a probe to the log.
 async function toggleMagnifier() {
   logDebug("magnifier: no way for a plugin to switch it yet, nothing done").catch(() => {});
+  magnifierProbe("dock button").catch(() => {});
+}
+
+// ---- TEMPORARY magnifier diagnostics (20c) ----
+// To find how Steam's own magnifier (its controller shortcut in Game Mode) can be switched, the log gets a
+// snapshot of everything that might be it: at start-up (magnifier off), on "Save Diagnostic Log" and on the
+// Magnifier dock button; and any Steam client setting that changes while the plugin runs. Remove once found.
+const magnifierProbeBackend = callable<[], string>("magnifier_probe");
+const MAG_RE = /magnif|zoom/i;
+async function magnifierProbe(tag: string) {
+  const out: string[] = [`magnifier probe (${tag})`];
+  const w = window as unknown as Rec & { settingsStore?: { m_ClientSettings?: Rec }; SteamClient?: Rec };
+  try {
+    const cs = w.settingsStore?.m_ClientSettings ?? {};
+    out.push("client settings: " + Object.keys(cs).filter((k) => /magnif|zoom|accessib/i.test(k)).map((k) => `${k}=${JSON.stringify(cs[k])}`).join(", "));
+    const sc = w.SteamClient ?? {};
+    const calls: string[] = [];
+    for (const ns of Object.keys(sc)) {
+      const o = sc[ns];
+      if (!o || typeof o !== "object") continue;
+      for (const m of Object.keys(o as Rec)) if (/magnif|zoom|accessib/i.test(`${ns}.${m}`)) calls.push(`${ns}.${m}`);
+    }
+    out.push("SteamClient: " + (calls.join(", ") || "none"));
+    const globals: string[] = [];
+    for (const k of Object.getOwnPropertyNames(window).slice(0, 3000)) {
+      if (MAG_RE.test(k)) globals.push(k);
+      let v: unknown;
+      try {
+        v = (window as unknown as Rec)[k];
+      } catch {
+        continue;
+      }
+      if (!v || typeof v !== "object" || v instanceof Node) continue;
+      try {
+        for (const kk of Object.keys(v as Rec).slice(0, 400)) if (MAG_RE.test(kk)) globals.push(`${k}.${kk}`);
+      } catch {
+        /* unreadable object */
+      }
+    }
+    out.push("globals: " + (globals.slice(0, 60).join(", ") || "none"));
+    const main = mainDocument()?.defaultView ?? null;
+    for (const win of main ? [main, ...otherSteamWindows(main)] : []) {
+      try {
+        const d = win.document;
+        const els = Array.from(d.querySelectorAll('[class*="agnif" i], [class*="zoom" i], [id*="agnif" i]'));
+        const st = (e: HTMLElement | null) => (e ? `${e.style.transform || "-"} ${e.style.zoom || "-"}` : "");
+        out.push(`window "${d.title}": ${els.length} magnifier-like elements ${els.slice(0, 5).map((e) => describeEl(e)).join(" ; ")} | html/body transform+zoom: ${st(d.documentElement)} / ${st(d.body)} | size ${win.innerWidth}x${win.innerHeight} scale ${win.devicePixelRatio}`);
+      } catch {
+        /* another origin */
+      }
+    }
+  } catch (e) {
+    out.push(`frontend part failed: ${String(e)}`);
+  }
+  try {
+    out.push(await magnifierProbeBackend());
+  } catch (e) {
+    out.push(`backend part failed: ${String(e)}`);
+  }
+  for (const line of out.join("\n").split("\n")) await logDebug(line.slice(0, 1900)).catch(() => {});
+}
+// Logs Steam client settings that change (checked every 2 s, at most 60 lines a session).
+let settingsWatchStarted = false;
+function watchClientSettings() {
+  if (settingsWatchStarted) return;
+  settingsWatchStarted = true;
+  const read = () => {
+    const cs = (window as unknown as { settingsStore?: { m_ClientSettings?: Rec } }).settingsStore?.m_ClientSettings ?? {};
+    const m = new Map<string, string>();
+    for (const k of Object.keys(cs)) {
+      const v = cs[k];
+      if (v === null || typeof v !== "object") m.set(k, JSON.stringify(v));
+    }
+    return m;
+  };
+  let last = read();
+  let left = 60;
+  const t = window.setInterval(() => {
+    const now = read();
+    for (const [k, v] of now) {
+      if (last.get(k) !== v && left > 0) {
+        left--;
+        logDebug(`client setting changed: ${k}: ${last.get(k) ?? "(new)"} -> ${v}`).catch(() => {});
+      }
+    }
+    last = now;
+    if (left <= 0) window.clearInterval(t);
+  }, 2000);
 }
 // Switches to the next audio output (speakers, headphones, HDMI, Bluetooth...) and shows its name.
 const cycleAudioOutput = callable<[], { ok: boolean; name: string; error: string }>("cycle_audio_output");
@@ -805,7 +893,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20b";
+const BUILD = "2026-12-20c";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2762,6 +2850,11 @@ const CSS = `
 .ma-bgl,.ma-hl{position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
   will-change:opacity;transition:opacity .15s ease}
 .ma-bgl{background:var(--ma-bg)}
+/* A button's icon or text sits in a box exactly the button's size that cuts off anything bigger: a large Steam
+   icon or font character can never make a button taller (or wider than its set width) or spill over its edges.
+   Widths still vary on purpose (text buttons are measured, see customW); the height is always --ma-h. */
+.ma-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  border-radius:inherit;white-space:nowrap}
 .ma-hl{background:var(--ma-hv);opacity:0}
 .ma-ghost .ma-bgl{background:transparent}
 .ma-btn:hover>.ma-hl,.ma-btn[data-hot]>.ma-hl{opacity:1}
@@ -2848,8 +2941,8 @@ function layout(s: DockCfg, win: Window) {
 
 // Standard symbols for the system / media key buttons (drawn in the button's text colour). A button
 // with its own text shows the text instead.
-const glyph = (children: ReactNode, wide = false) => (
-  <svg width={wide ? 22 : 18} height="18" viewBox={wide ? "0 0 29 24" : "0 0 24 24"} fill="none" stroke="currentColor" strokeWidth="2"
+const glyph = (children: ReactNode) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block", margin: "auto" }}>
     {children}
   </svg>
@@ -2891,8 +2984,10 @@ const KEY_GLYPHS: Record<string, ReactNode> = {
   PLAYPAUSE: glyph(<><path d="M3 5l9 7-9 7z" fill="currentColor" stroke="none" /><path d="M16 5v14M20.5 5v14" /></>),
   NEXTSONG: glyph(<><path d="M5 5l10 7-10 7z" fill="currentColor" stroke="none" /><path d="M19 5v14" /></>),
   PREVIOUSSONG: glyph(<><path d="M19 5L9 12l10 7z" fill="currentColor" stroke="none" /><path d="M5 5v14" /></>),
-  BRIGHTNESSUP: glyph(<>{sun(10, 3, 2.6)}<path d="M22 12h6M25 9v6" /></>, true),
-  BRIGHTNESSDOWN: glyph(<>{sun(10, 3, 2.6)}<path d="M22 12h6" /></>, true),
+  // a smaller sun and a smaller + / - so both fit the same 18 px square as every other symbol (were 22 px wide in
+  // a 46 px button)
+  BRIGHTNESSUP: glyph(<>{sun(8.2, 2.4, 2)}<path d="M17.5 12h5M20 9.5v5" /></>),
+  BRIGHTNESSDOWN: glyph(<>{sun(8.2, 2.4, 2)}<path d="M17.5 12h5" /></>),
 };
 // The symbol for a one-key system / media button without its own text, else null.
 const customGlyph = (b: CustomButton): ReactNode => {
@@ -2999,7 +3094,7 @@ function useTip(win: Window | null) {
 }
 
 // Width of a custom button, grown to fit its text.
-const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W + (/BRIGHTNESS/.test(b.keys[0]) ? 6 : 0) : Math.max(BTN_W, 18 + customLabel(b).length * 8));
+const customW = (b: CustomButton) => (customGlyph(b) ? BTN_W : Math.max(BTN_W, 18 + customLabel(b).length * 8));
 
 // A dock: a row or column of the user's buttons (key presses and Steam shortcuts).
 // Always visible, or (hover mode) rolled out from a hot zone. Also does its OWN hit-testing for the
@@ -3551,12 +3646,12 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           >
             <span className="ma-bgl" />
             <span className="ma-hl" />
-            {customGlyph(b) ?? customLabel(b)}
+            <span className="ma-in">{customGlyph(b) ?? customLabel(b)}</span>
           </button>
         ))}
         {empty && (
           <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(px(EMPTY_DOCK_W))}>
-            {EMPTY_DOCK_TEXT}
+            <span className="ma-in">{EMPTY_DOCK_TEXT}</span>
           </div>
         )}
       </div>
@@ -4140,6 +4235,8 @@ const Overlay: FC = () => {
   useSafeEffect(() => {
     setDoc(anchor.current?.ownerDocument ?? null);
     logDebug(`frontend build ${BUILD}`).catch(() => {});
+    watchClientSettings(); // TEMPORARY magnifier diagnostics
+    window.setTimeout(() => void magnifierProbe("start-up").catch(() => {}), 3000);
   }, []);
   // Move the whole overlay into the browser's top layer once it exists (see promoteToTopLayer)
   useSafeEffect(() => {
@@ -5702,7 +5799,9 @@ const Content: FC = () => {
             description={logMsg || `Saves this plugin's recent log as a text file in your Downloads folder, to attach to a bug report (build ${BUILD})`}
             onClick={() => {
               setLogMsg("Saving…");
-              saveLog()
+              magnifierProbe("Save Diagnostic Log") // TEMPORARY: a snapshot just before saving
+                .catch(() => {})
+                .then(() => saveLog())
                 .then((r) => setLogMsg(r))
                 .catch(() => setLogMsg("Could not save the log"));
             }}

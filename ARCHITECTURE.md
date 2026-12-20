@@ -286,6 +286,18 @@ Measured in the test browser (drawn ink, 40 px buttons): media symbols 11-14 px 
 Output 21.5 x 23; the Mighty Mouse icon 14.5 x 20.5 and 2.5 px right / 3 px high of centre. Steam's own icons
 (Home, Library, Store...) are Steam's drawings on the device, so the test browser cannot measure them.
 
+**Fixed button height (20c).** A button's icon or text sits in `.ma-in`, a box exactly the button's size that
+cuts off anything bigger, so no icon, font character or Steam drawing can make a button taller (or spill out).
+Widths still vary for text buttons (`customW`); the height is always `--ma-h`. Brightness Up/Down were redrawn
+(smaller sun and +/-) to fit the same 18 px square as the other symbols, so every symbol button is 40 px wide.
+Pixel comparison with 20b: no symbol moved, except the Mighty Mouse icon, which now sits 4 px nearer the middle.
+
+**Magnifier diagnostics (20c, TEMPORARY).** `magnifierProbe` writes what might be Steam's magnifier to the log
+(client settings and SteamClient calls with magnif/zoom/accessib in their names, globals, magnifier-like elements
+and page transforms in every Steam window, and from the backend `magnifier_probe` gamescope's X root-window
+properties via `xprop`) at start-up, on Save Diagnostic Log and on the Magnifier button; `watchClientSettings`
+logs any Steam client setting that changes (every 2 s, 60 lines at most). Remove both once the magnifier is solved.
+
 **Default Dock template (20b).** `DEFAULT_DOCK_TEMPLATE` is built from `MAIN_DOCK` (its look and buttons; the
 template's optional `look` carries any setting besides buttons), so changing the first-launch dock changes the
 template. Its place comes from Location like any template; its name is "Main Dock" unless a dock already has that

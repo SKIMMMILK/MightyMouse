@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20b"
+BUILD = "2026-12-20c"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -556,6 +556,26 @@ class Plugin:
         """Lets the frontend write short diagnostic lines to the plugin log (see save_log)."""
         decky.logger.info(str(msg)[:2000])
         return True
+
+    async def magnifier_probe(self):
+        """TEMPORARY diagnostic (magnifier): what gamescope (Game Mode's screen) shows on its X root window that
+        might be the magnifier, plus which helper tools exist. Read-only; returns text for the log."""
+        out = []
+        try:
+            out.append("tools: " + ", ".join(f"{t}={'yes' if shutil.which(t) else 'no'}" for t in ("xprop", "gamescopectl")))
+            for n in range(3):
+                try:
+                    r = self._as_user(["xprop", "-root", "-display", f":{n}"])
+                except Exception as e:
+                    out.append(f":{n} xprop failed: {e}")
+                    continue
+                keep = [ln.strip()[:160] for ln in r.stdout.splitlines()
+                        if any(w in ln.upper() for w in ("GAMESCOPE", "ZOOM", "MAGN", "SCALE"))]
+                out.append(f":{n} rc={r.returncode} {len(keep)} lines" + (f" err={r.stderr.strip()[:120]}" if r.returncode else ""))
+                out.extend(f":{n} {ln}" for ln in keep[:60])
+        except Exception as e:
+            out.append(f"probe failed: {e}")
+        return "\n".join(out)
 
     async def save_log(self):
         """'Save Diagnostic Log to Downloads' button: copies the last part of this plugin's log to
