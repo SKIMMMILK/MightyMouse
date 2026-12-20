@@ -356,98 +356,23 @@ async function toggleScreenReader() {
     logDebug(`screen reader failed: ${String(e)}`).catch(() => {});
   }
 }
-// The magnifier is switched by Steam outside its settings (pressing it changed no setting and made no
-// call a plugin can see), so for now this button does nothing but write a probe to the log.
+// Steam's magnifier (hold L1 in Game Mode) is gamescope zooming the screen while Steam puts a property on its
+// X root window (see magnifier_toggle in main.py, found with a probe in build 20c). The dock button sets / removes
+// that property, so here it is a real toggle: zoomed in until pressed again. Game Mode only; the zoom is
+// Steam's "Magnifier Scale" setting (steamos_magnifier_scale, e.g. 300 = 3x).
+const magnifierToggle = callable<[scale: number], string>("magnifier_toggle");
 async function toggleMagnifier() {
-  logDebug("magnifier: no way for a plugin to switch it yet, nothing done").catch(() => {});
-  magnifierProbe("dock button").catch(() => {});
-}
-
-// ---- TEMPORARY magnifier diagnostics (20c) ----
-// To find how Steam's own magnifier (its controller shortcut in Game Mode) can be switched, the log gets a
-// snapshot of everything that might be it: at start-up (magnifier off), on "Save Diagnostic Log" and on the
-// Magnifier dock button; and any Steam client setting that changes while the plugin runs. Remove once found.
-const magnifierProbeBackend = callable<[], string>("magnifier_probe");
-const MAG_RE = /magnif|zoom/i;
-async function magnifierProbe(tag: string) {
-  const out: string[] = [`magnifier probe (${tag})`];
-  const w = window as unknown as Rec & { settingsStore?: { m_ClientSettings?: Rec }; SteamClient?: Rec };
   try {
-    const cs = w.settingsStore?.m_ClientSettings ?? {};
-    out.push("client settings: " + Object.keys(cs).filter((k) => /magnif|zoom|accessib/i.test(k)).map((k) => `${k}=${JSON.stringify(cs[k])}`).join(", "));
-    const sc = w.SteamClient ?? {};
-    const calls: string[] = [];
-    for (const ns of Object.keys(sc)) {
-      const o = sc[ns];
-      if (!o || typeof o !== "object") continue;
-      for (const m of Object.keys(o as Rec)) if (/magnif|zoom|accessib/i.test(`${ns}.${m}`)) calls.push(`${ns}.${m}`);
+    if (!(await isGameMode())) {
+      logDebug("magnifier: not in Game Mode, nothing done").catch(() => {});
+      return;
     }
-    out.push("SteamClient: " + (calls.join(", ") || "none"));
-    const globals: string[] = [];
-    for (const k of Object.getOwnPropertyNames(window).slice(0, 3000)) {
-      if (MAG_RE.test(k)) globals.push(k);
-      let v: unknown;
-      try {
-        v = (window as unknown as Rec)[k];
-      } catch {
-        continue;
-      }
-      if (!v || typeof v !== "object" || v instanceof Node) continue;
-      try {
-        for (const kk of Object.keys(v as Rec).slice(0, 400)) if (MAG_RE.test(kk)) globals.push(`${k}.${kk}`);
-      } catch {
-        /* unreadable object */
-      }
-    }
-    out.push("globals: " + (globals.slice(0, 60).join(", ") || "none"));
-    const main = mainDocument()?.defaultView ?? null;
-    for (const win of main ? [main, ...otherSteamWindows(main)] : []) {
-      try {
-        const d = win.document;
-        const els = Array.from(d.querySelectorAll('[class*="agnif" i], [class*="zoom" i], [id*="agnif" i]'));
-        const st = (e: HTMLElement | null) => (e ? `${e.style.transform || "-"} ${e.style.zoom || "-"}` : "");
-        out.push(`window "${d.title}": ${els.length} magnifier-like elements ${els.slice(0, 5).map((e) => describeEl(e)).join(" ; ")} | html/body transform+zoom: ${st(d.documentElement)} / ${st(d.body)} | size ${win.innerWidth}x${win.innerHeight} scale ${win.devicePixelRatio}`);
-      } catch {
-        /* another origin */
-      }
-    }
+    const cs = (window as unknown as { settingsStore?: { m_ClientSettings?: Rec } }).settingsStore?.m_ClientSettings;
+    const scale = typeof cs?.steamos_magnifier_scale === "number" ? cs.steamos_magnifier_scale : 300;
+    logDebug(`magnifier: ${await magnifierToggle(scale)}`).catch(() => {});
   } catch (e) {
-    out.push(`frontend part failed: ${String(e)}`);
+    logDebug(`magnifier failed: ${String(e)}`).catch(() => {});
   }
-  try {
-    out.push(await magnifierProbeBackend());
-  } catch (e) {
-    out.push(`backend part failed: ${String(e)}`);
-  }
-  for (const line of out.join("\n").split("\n")) await logDebug(line.slice(0, 1900)).catch(() => {});
-}
-// Logs Steam client settings that change (checked every 2 s, at most 60 lines a session).
-let settingsWatchStarted = false;
-function watchClientSettings() {
-  if (settingsWatchStarted) return;
-  settingsWatchStarted = true;
-  const read = () => {
-    const cs = (window as unknown as { settingsStore?: { m_ClientSettings?: Rec } }).settingsStore?.m_ClientSettings ?? {};
-    const m = new Map<string, string>();
-    for (const k of Object.keys(cs)) {
-      const v = cs[k];
-      if (v === null || typeof v !== "object") m.set(k, JSON.stringify(v));
-    }
-    return m;
-  };
-  let last = read();
-  let left = 60;
-  const t = window.setInterval(() => {
-    const now = read();
-    for (const [k, v] of now) {
-      if (last.get(k) !== v && left > 0) {
-        left--;
-        logDebug(`client setting changed: ${k}: ${last.get(k) ?? "(new)"} -> ${v}`).catch(() => {});
-      }
-    }
-    last = now;
-    if (left <= 0) window.clearInterval(t);
-  }, 2000);
 }
 // Switches to the next audio output (speakers, headphones, HDMI, Bluetooth...) and shows its name.
 const cycleAudioOutput = callable<[], { ok: boolean; name: string; error: string }>("cycle_audio_output");
@@ -893,7 +818,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20c";
+const BUILD = "2026-12-20d";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4235,8 +4160,6 @@ const Overlay: FC = () => {
   useSafeEffect(() => {
     setDoc(anchor.current?.ownerDocument ?? null);
     logDebug(`frontend build ${BUILD}`).catch(() => {});
-    watchClientSettings(); // TEMPORARY magnifier diagnostics
-    window.setTimeout(() => void magnifierProbe("start-up").catch(() => {}), 3000);
   }, []);
   // Move the whole overlay into the browser's top layer once it exists (see promoteToTopLayer)
   useSafeEffect(() => {
@@ -5799,9 +5722,7 @@ const Content: FC = () => {
             description={logMsg || `Saves this plugin's recent log as a text file in your Downloads folder, to attach to a bug report (build ${BUILD})`}
             onClick={() => {
               setLogMsg("Saving…");
-              magnifierProbe("Save Diagnostic Log") // TEMPORARY: a snapshot just before saving
-                .catch(() => {})
-                .then(() => saveLog())
+              saveLog()
                 .then((r) => setLogMsg(r))
                 .catch(() => setLogMsg("Could not save the log"));
             }}

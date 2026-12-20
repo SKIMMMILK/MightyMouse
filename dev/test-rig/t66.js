@@ -1,6 +1,5 @@
 // 20c: every dock button is the dock's button height whatever is inside (oversized content is cut off at the
-// button's edges); brightness buttons are 40 px wide like the other symbols; the temporary magnifier probe and
-// client-settings watcher write to the log without errors.
+// button's edges); brightness buttons are 40 px wide like the other symbols. (20d: the temporary magnifier probe is gone.)
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -16,9 +15,6 @@ const { chromium } = require("playwright");
   await p.waitForTimeout(200);
   console.log("with 90 px tall content:", await sizes());
   console.log("content cut at the button's edges:", await p.evaluate(() => { const inn = document.getElementById("big").parentElement; const bt = inn.parentElement.getBoundingClientRect(); const top = document.elementFromPoint(bt.left + bt.width / 2, bt.top - 10); return getComputedStyle(inn).overflow === "hidden" && top?.id !== "big"; }));
-  await p.evaluate(() => { window.settingsStore.m_ClientSettings.some_setting = 2; }); await p.waitForTimeout(3500);
-  const log = await p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "log_debug").map((c) => c[1][0]));
-  console.log("log:", JSON.stringify(log.filter((l) => /magnifier probe|client setting changed|client settings:|SteamClient:|^globals|^window "/.test(l)).map((l) => l.slice(0, 90))));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();

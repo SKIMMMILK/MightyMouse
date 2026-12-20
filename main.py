@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20c"
+BUILD = "2026-12-20d"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -557,25 +557,57 @@ class Plugin:
         decky.logger.info(str(msg)[:2000])
         return True
 
-    async def magnifier_probe(self):
-        """TEMPORARY diagnostic (magnifier): what gamescope (Game Mode's screen) shows on its X root window that
-        might be the magnifier, plus which helper tools exist. Read-only; returns text for the log."""
-        out = []
-        try:
-            out.append("tools: " + ", ".join(f"{t}={'yes' if shutil.which(t) else 'no'}" for t in ("xprop", "gamescopectl")))
-            for n in range(3):
-                try:
-                    r = self._as_user(["xprop", "-root", "-display", f":{n}"])
-                except Exception as e:
-                    out.append(f":{n} xprop failed: {e}")
+    # ---- magnifier (dock button) ----
+    # Steam's magnifier (hold L1 in Game Mode) works by putting STEAM_SCREEN_MAGNIFICATION on gamescope's X root
+    # window while the button is held (seen in a log: 196605, the zoom 3.0 as a 16.16 number, i.e. the
+    # steamos_magnifier_scale setting 300 / 100 * 65536) and removing it on release; gamescope then zooms the
+    # screen. The dock button sets / removes the same property, so the zoom stays until it is pressed again.
+    MAG_PROP = "STEAM_SCREEN_MAGNIFICATION"
+
+    def _x_env(self):
+        """DISPLAY and XAUTHORITY of Game Mode's Steam (from its process), so xprop can reach gamescope's X
+        server; None when no such Steam runs."""
+        for path in glob.glob("/proc/[0-9]*/cmdline"):
+            try:
+                with open(path, "rb") as f:
+                    args = f.read().split(b"\0")
+                if b"-steamos3" not in args and b"-steamdeck" not in args:
                     continue
-                keep = [ln.strip()[:160] for ln in r.stdout.splitlines()
-                        if any(w in ln.upper() for w in ("GAMESCOPE", "ZOOM", "MAGN", "SCALE"))]
-                out.append(f":{n} rc={r.returncode} {len(keep)} lines" + (f" err={r.stderr.strip()[:120]}" if r.returncode else ""))
-                out.extend(f":{n} {ln}" for ln in keep[:60])
+                with open(path[:-len("cmdline")] + "environ", "rb") as f:
+                    env = dict(x.split(b"=", 1) for x in f.read().split(b"\0") if b"=" in x)
+                disp = env.get(b"DISPLAY", b"").decode()
+                if disp:
+                    return disp, env.get(b"XAUTHORITY", b"").decode()
+            except Exception:
+                continue
+        return None
+
+    def _xprop(self, *args):
+        name = getattr(decky, "DECKY_USER", None) or os.environ.get("SUDO_USER") or "deck"
+        pw = pwd.getpwnam(name)
+        xe = self._x_env()
+        if not xe:
+            raise RuntimeError("Game Mode's Steam not found")
+        env = {"HOME": pw.pw_dir, "PATH": "/usr/bin:/bin:/usr/local/bin", "LANG": "C", "DISPLAY": xe[0]}
+        if xe[1]:
+            env["XAUTHORITY"] = xe[1]
+        return subprocess.run(["xprop", "-root", *args], user=pw.pw_uid, group=pw.pw_gid, env=env,
+                              capture_output=True, text=True, timeout=5)
+
+    async def magnifier_toggle(self, scale: int):
+        """Dock button: zooms in (Steam's magnifier at `scale` percent) or, if it is on, zooms out.
+        Returns a short line for the log."""
+        try:
+            r = self._xprop(self.MAG_PROP)
+            on = r.returncode == 0 and "=" in r.stdout and "not found" not in r.stdout
+            if on:
+                r2 = self._xprop("-remove", self.MAG_PROP)
+                return f"off (was {r.stdout.strip()}) rc={r2.returncode} {r2.stderr.strip()[:120]}"
+            value = int(round(max(100, min(1000, int(scale))) / 100 * 65536))
+            r2 = self._xprop("-f", self.MAG_PROP, "32c", "-set", self.MAG_PROP, str(value))
+            return f"on at {scale}% ({value}) rc={r2.returncode} {r2.stderr.strip()[:120]}"
         except Exception as e:
-            out.append(f"probe failed: {e}")
-        return "\n".join(out)
+            return f"failed: {e}"
 
     async def save_log(self):
         """'Save Diagnostic Log to Downloads' button: copies the last part of this plugin's log to

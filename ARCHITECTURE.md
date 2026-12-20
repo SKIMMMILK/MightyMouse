@@ -38,7 +38,7 @@ Ground rules the code follows (keep them when changing things):
 | robustness | `useSafeEffect`, `Boundary` |
 | settings | `Settings` type, `DEFAULTS`, `update`, `useSettings`, the `current` store |
 | Steam UI shortcuts / icons | `SHORTCUTS` (every dock button action), `scanSteamIcons` (borrows Steam's own menu icons), fallback icons |
-| Steam's screen reader, magnifier and audio output | `toggleScreenReader`, `toggleMagnifier` (does nothing yet), `cycleAudio`, `audioToast` |
+| Steam's screen reader, magnifier and audio output | `toggleScreenReader`, `toggleMagnifier` (backend `magnifier_toggle`), `cycleAudio`, `audioToast` |
 | dock defaults (just before `DEFAULTS`) | `DockCfg` type, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`, `DOCK_DEFAULTS`, `MAIN_DOCK` |
 | docks | `dockCfg`, `updateDock`, `freeDockY`, `newDockPos`, `newDock`, `copyDock`, `DOCK_TEMPLATES`, `popupMenu`, `showTemplateMenu` (then `CORNERS` for "Location"), `addDock` |
 | key names | Linux key names for custom keys, `PRESETS` |
@@ -101,7 +101,7 @@ The "Remove cleanly" column says what to delete for a full removal. After removi
 | **Clock button** | `clockButton` | `ClockButton`, `findClock`, `clockItem` | - | Remove `<ClockButton>` from `Overlay`, the component and the setting. |
 | **Docks** (up to four) | `docks`, `docksAll` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates and Location, `DockSettings`, breathing/peek, the empty-dock placeholder (`EMPTY_DOCK_TEXT`) | `press_keys` (uinput), `_clean_docks`, `_clean_buttons`, `DOCK_DEFAULTS`, `MAIN_DOCK` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Dock" group in `Content`, and `docks` / `docksAll` and the dock defaults (both files). |
 | - dock button: screen reader | (a `SHORTCUTS` entry) | `toggleScreenReader` (`SteamClient.Settings.SetSetting`, field 26001) | `is_game_mode` | Delete the `SHORTCUTS` entry, the function and `is_game_mode`. (See "Retiring a dock button action" below.) |
-| - dock button: magnifier | (a `SHORTCUTS` entry) | `toggleMagnifier` (does nothing: no way found yet) | - | Delete the entry and the function. |
+| - dock button: magnifier | (a `SHORTCUTS` entry) | `toggleMagnifier` | `magnifier_toggle`, `_x_env`, `_xprop` | Delete the entry and the function. |
 | - dock button: audio output | (a `SHORTCUTS` entry) | `cycleAudio`, `audioToast` | `cycle_audio_output`, `_as_user` (pactl) | Delete the entry, the functions and the two backend methods. |
 | - dock buttons: Steam shortcuts | (`SHORTCUTS` entries) | `go(...)` paths, `qamTab`, `QAM_TABS`, `scanSteamIcons` | - | Delete entries; their fallback icons in `FALLBACK_ICONS`. |
 | - dock: give way to Steam's bottom bar | - | `steamBarRect`, `steamBarButtonAt`, the check in `Dock` | - | Delete the effect in `Dock` and the section. |
@@ -292,11 +292,14 @@ Widths still vary for text buttons (`customW`); the height is always `--ma-h`. B
 (smaller sun and +/-) to fit the same 18 px square as the other symbols, so every symbol button is 40 px wide.
 Pixel comparison with 20b: no symbol moved, except the Mighty Mouse icon, which now sits 4 px nearer the middle.
 
-**Magnifier diagnostics (20c, TEMPORARY).** `magnifierProbe` writes what might be Steam's magnifier to the log
-(client settings and SteamClient calls with magnif/zoom/accessib in their names, globals, magnifier-like elements
-and page transforms in every Steam window, and from the backend `magnifier_probe` gamescope's X root-window
-properties via `xprop`) at start-up, on Save Diagnostic Log and on the Magnifier button; `watchClientSettings`
-logs any Steam client setting that changes (every 2 s, 60 lines at most). Remove both once the magnifier is solved.
+**Magnifier (20d).** Steam's magnifier is gamescope zooming the screen while Steam puts `STEAM_SCREEN_MAGNIFICATION`
+on gamescope's X root window: only while L1 is held (found by a probe in 20c: 196605 there, the 3.0 zoom of the
+Magnifier Scale setting 300 as a 16.16 number; absent otherwise). The Magnifier dock button (`toggleMagnifier`,
+backend `magnifier_toggle`) sets the property with `xprop` (zoom = `steamos_magnifier_scale` / 100 x 65536) or
+removes it if present, so it is a real toggle that stays zoomed until pressed again. `xprop` runs as the desktop
+user with Game Mode Steam's own DISPLAY and XAUTHORITY (read from its process; without XAUTHORITY the 20c probe was
+refused). Game Mode only. Not yet verified on the device; the result is logged ("magnifier: on at 300% ...").
+The user saw that Steam's own magnifier does not zoom the docks.
 
 **Default Dock template (20b).** `DEFAULT_DOCK_TEMPLATE` is built from `MAIN_DOCK` (its look and buttons; the
 template's optional `look` carries any setting besides buttons), so changing the first-launch dock changes the
@@ -459,10 +462,7 @@ Larger changes not made, for discussion (each is safe to leave as it is):
    later when a menu slides over a row.
 4. **One small "store" helper.** Settings, breathing, peeking, open groups, collapse requests and icons each have
    their own hand-written "value + list of listeners" (six copies of the same pattern).
-5. **Magnifier button.** It does nothing (Steam switches the magnifier outside anything a plugin can reach). It is
-   offered in the button list and in the Accessibility template; hiding it until a way is found would avoid a
-   button that silently does nothing. (20b: the user chose to keep it; their memory is that it works in Game
-   Mode, which the code does not explain: `toggleMagnifier` only logs. To be checked on the device.)
+5. **Magnifier button.** Kept (user's choice); since 20d it toggles Steam's magnifier (see Magnifier).
 6. **Split the two big components.** `Dock` (~500 lines) and `HoverArrows` (~600 lines) are each one function with
    many effects; splitting them into named hooks would make each part easier to find and change.
 7. **Before release:** delete the test-build upgrades once the developer's device has run this build (see Settings).
@@ -470,7 +470,7 @@ Larger changes not made, for discussion (each is safe to leave as it is):
 ## Known limits / not verified on real Steam
 
 Accessibility-page shortcut detection, the exact cause of the dock being unclickable over Steam's left menu
-(handled generically), web-browser keyboard on real Steam, the magnifier (no working method), the flicker of
+(handled generically), web-browser keyboard on real Steam, the flicker of
 animated library art (SteamGridDB animated covers and heroes) while hovering a dock (it also happens without the
 plugin; the browser tooltip was removed as the likeliest trigger in our code, see Tooltips). Check the log lines
 named above first.
