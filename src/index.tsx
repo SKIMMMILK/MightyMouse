@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19j";
+const BUILD = "2026-12-19k";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2739,11 +2739,10 @@ const CSS = `
    nothing is redrawn. Redrawing the button's colour on every hover is what left short lines in that colour at
    the edges for a moment at Steam's fractional screen scale (only part of the edge pixels got redrawn). */
 .ma-bgl,.ma-hl{position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
-  will-change:opacity;transition:opacity .15s ease;box-shadow:inset 0 0 0 1px var(--ma-ring)}
+  will-change:opacity;transition:opacity .15s ease}
 .ma-bgl{background:var(--ma-bg)}
 .ma-hl{background:var(--ma-hv);opacity:0}
-.ma-ghost .ma-bgl{background:transparent;box-shadow:none}
-.ma-ghost .ma-hl{box-shadow:none}
+.ma-ghost .ma-bgl{background:transparent}
 .ma-btn:hover>.ma-hl,.ma-btn[data-hot]>.ma-hl{opacity:1}
 .ma-btn:hover>.ma-bgl,.ma-btn[data-hot]>.ma-bgl{opacity:0}
 .ma-arrow{display:inline-block;transform:translateY(-4px)}
@@ -3380,7 +3379,6 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const vars = {
     "--ma-bg": `rgba(${rgb},${bgA.toFixed(2)})`,
     "--ma-hv": `rgba(${rgb},${hvA.toFixed(2)})`,
-    "--ma-ring": dark ? `rgba(255,255,255,${Math.min(0.2, 0.2 * k).toFixed(2)})` : "rgba(255,255,255,0)",
     "--ma-gap": `${gapPx}px`, // the space between buttons (see [data-passthru] in CSS)
     "--ma-h": `${bH}px`, // button height, in whole screen pixels
   } as unknown as CSSProperties;
@@ -4571,7 +4569,8 @@ const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }
 // higher than two of its own heights below the top of its scrolling area: there it stops (its scrolling container is
 // scrolled back by the rest). So a group opened under a long open one ends with its bar near the top, with the bar
 // above it (or a bit of what is above) still in view.
-function stopAtTop(el: HTMLElement | null, ms: number) {
+// exact: put the bar at that spot even when it is lower down (used after something inside its group shrinks).
+function stopAtTop(el: HTMLElement | null, ms: number, exact = false) {
   const w = el?.ownerDocument.defaultView;
   if (!el || !w) return;
   let sc: HTMLElement | null = el.parentElement;
@@ -4592,11 +4591,13 @@ function stopAtTop(el: HTMLElement | null, ms: number) {
     const r = el.getBoundingClientRect();
     const top = (scroller === page ? 0 : scroller.getBoundingClientRect().top) + 2 * r.height;
     const over = top - r.top; // how far the bar is above its stopping point
-    if (over > 0.5) scroller.scrollTop -= over;
+    if (over > 0.5 || (exact && over < -0.5)) scroller.scrollTop -= over;
     if (Date.now() < end) w.requestAnimationFrame(step);
   };
   w.requestAnimationFrame(step);
 }
+// Lets something inside a group bring the group's bar to near the top of the panel (e.g. after hiding part of it).
+const ToBarCtx = createContext<() => void>(() => {});
 // Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
@@ -4617,7 +4618,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider].includes(type as never)) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, AdvToggle].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -4854,6 +4855,7 @@ const Collapsible: FC<{
                 stopAtTop(rowRef.current ?? barRef.current, 600);
               }}
             >
+              <ToBarCtx.Provider value={() => stopAtTop(rowRef.current ?? barRef.current, 600, true)}>
               {header ? (
                 <div style={{ paddingLeft: 8 }}>{children}</div>
               ) : nested ? (
@@ -4862,6 +4864,7 @@ const Collapsible: FC<{
               ) : (
                 withoutLastLine(children)
               )}
+              </ToBarCtx.Provider>
             </CollapseCtx.Provider>
           </div>
         </div>
@@ -4883,6 +4886,33 @@ const Collapsible: FC<{
 };
 
 // The plugin's settings panel (shown in the Quick Access menu), section by section.
+// "Advanced Appearance Settings" / "Hide Advanced Appearance Settings" at the bottom of Dock Appearance. Hiding
+// brings Dock Appearance's bar to near the top of the panel, so the whole (now shorter) group is in view.
+const AdvToggle: FC<{ adv: boolean; onToggle: (on: boolean) => void; bottomSeparator?: string }> = ({ adv, onToggle, bottomSeparator }) => {
+  const toBar = useContext(ToBarCtx);
+  return (
+    <ButtonItem
+      layout="below"
+      {...({ bottomSeparator } as {})}
+      onClick={() => {
+        onToggle(!adv);
+        if (adv) toBar();
+      }}
+    >
+      {adv ? (
+        // hiding works like the "Collapse ..." buttons, so it wears their up arrows
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+          {upMark}
+          Hide Advanced Appearance Settings
+          {upMark}
+        </span>
+      ) : (
+        "Advanced Appearance Settings"
+      )}
+    </ButtonItem>
+  );
+};
+
 // ---------- one dock's settings ----------
 // The settings of dock number `index` (every dock has the same options; its buttons are its custom buttons).
 // Docks whose "Advanced Appearance Settings" are shown (by settings-id prefix), for the session.
@@ -5214,18 +5244,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   </>
                 )}
                 <PanelSectionRow>
-                  <ButtonItem layout="below" onClick={() => setAdv(!adv)}>
-                    {adv ? (
-                      // hiding works like the "Collapse ..." buttons, so it wears their up arrows
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                        {upMark}
-                        Hide Advanced Appearance Settings
-                        {upMark}
-                      </span>
-                    ) : (
-                      "Advanced Appearance Settings"
-                    )}
-                  </ButtonItem>
+                  <AdvToggle adv={adv} onToggle={setAdv} />
                 </PanelSectionRow>
               </Collapsible>
               <Collapsible title="Custom Buttons" id={`${idp}custom`} nested closes={[`${idp}loc`, `${idp}app`]}>

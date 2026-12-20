@@ -276,7 +276,8 @@ ring) and its highlight (`.ma-hl`) are two layers under the icon/text (z-index -
 pointing only cross-fades their opacity, which the compositor does without redrawing anything. Measured on the
 test page, 3 s sweeping across a dock: 74 paints and 162 raster tasks in 19i, 0 and 4 in 19j (t63). Pixel
 comparison at rest and hovered (plain, ghost, light tint, stroke, backdrop): within 4/255 of 19i. Ghost mode makes
-the shape layer clear; a breathing button animates its shape layer (the empty-dock placeholder keeps its own).
+the shape layer clear; a breathing button animates its shape layer (the empty-dock placeholder keeps its own). Since 19k buttons have no built-in faint outline (the old 1 px ring on dark tints): an outline only
+comes from the Stroke toggle.
 
 **Tooltips (`useTip`, `TipBox`, `customTip`).** Dock buttons and the clock button show their names in a small box
 the overlay draws itself (after 0.5 s on the button; below or above a button in a row, whichever half of the screen
@@ -307,7 +308,8 @@ the user's request and stopped at the very top, 19i two bar heights down). Dock 
 19i: only one dock section is open at a time (each dock's bar `closes` the others, which also shuts their groups),
 and the opened dock's bar stops the same way. A group's own bottom "Collapse ..." button (19j) shuts it and runs the same stop, so a bar left
 above the screen comes back down to that spot; the user scrolling (wheel, touch, keys) during the 0.6 s stops it.
-An open inner dock group (Dock Location / Appearance / Custom Buttons) leaves 12 px after its last row. Shutting any group also shuts
+An open inner dock group (Dock Location / Appearance / Custom Buttons) leaves 12 px after its last row. "Hide Advanced Appearance Settings" (`AdvToggle`, 19k) puts Dock Appearance's bar at that same spot,
+from above or below (`stopAtTop` exact, via `ToBarCtx`), so the shortened group is in view. Shutting any group also shuts
 the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
 or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
 is not a group (`advancedShown`), so it stays as the user left it.

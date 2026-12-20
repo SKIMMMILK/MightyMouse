@@ -42,6 +42,18 @@ const { chromium } = require("playwright"); const fs = require("fs");
     await p.evaluate((t) => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === t).click(), closer); await p.waitForTimeout(900);
     console.log("after it:", Math.round(await top("Custom Buttons")), "px (on screen, two bar heights down)");
   } else console.log("no bottom Collapse button in Custom Buttons on this page");
+  // 19k: no outline on buttons unless Stroke is on; hiding advanced settings brings Dock Appearance's bar near the top
+  console.log("outline on a dark button (Stroke off):", await p.evaluate(() => { const bt = document.querySelector('[data-ma-dock="0"] .ma-btn'); return [".ma-bgl", ".ma-hl"].map((c) => getComputedStyle(bt.querySelector(c)).boxShadow).join(" / "); }));
+  await click("Dock Appearance"); await p.waitForTimeout(800);
+  await click("Advanced Appearance Settings"); await p.waitForTimeout(300);
+  for (const y of [500, -100]) {
+    if (!(await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).some((x) => x.textContent.trim() === "Hide Advanced Appearance Settings")))) { await click("Advanced Appearance Settings"); await p.waitForTimeout(300); }
+    const ay = await top("Dock Appearance") + await p.evaluate(() => scrollY);
+    await p.evaluate((v) => window.scrollTo(0, v), ay - y); await p.waitForTimeout(200);
+    const before = await top("Dock Appearance");
+    await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === "Hide Advanced Appearance Settings").click()); await p.waitForTimeout(800);
+    console.log(`Dock Appearance bar at ${Math.round(before)} px, after Hide Advanced Appearance Settings: ${Math.round(await top("Dock Appearance"))} px`);
+  }
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();
