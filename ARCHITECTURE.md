@@ -96,7 +96,7 @@ The "Remove cleanly" column says what to delete for a full removal. After removi
 | Feature | Settings | Frontend | Backend | Remove cleanly |
 |---|---|---|---|---|
 | **Row arrows** (hovered row) | `arrows`, `arrowShade`, `arrowIntensity`, `arrowFlush`, `arrowFixed`, `gameArrowOffset`, `gameArrowHeight` | `HoverArrows`, `FadeArrow`, `arrowPlacement`, `steadyBand`, `artBand`, `rememberedArt`, `visibleBand`; "Mouse Navigation" group in `Content` | - | Remove `<HoverArrows>` from `Overlay`, the component and the arrow helpers, the settings and their panel rows. Keep `isScroller`/`isShown`/`rowAt`: middle-drag and the dock's scroll buttons use them. |
-| **Arrows on All Rows** | `arrowsAll` | inside `HoverArrows`: `scanRows`, `updateExtras`, `extras` state; hides on controller/keyboard input (`vgp_onbuttondown`) | - | Delete the `extras` parts of `HoverArrows` and the setting. |
+| **Arrows on All Rows** | `arrowsAll` | `createAllRows` (made by `HoverArrows`): `scanRows`, `updateExtras`, `extras` state; hides on controller/keyboard input (`vgp_onbuttondown`) | - | Delete the `extras` parts of `HoverArrows` and the setting. |
 | **Middle-mouse drag** | `middleDrag` | `useMiddleDrag`, `haltMomentum`, `markRowActive`/`rowActivity` | - | Remove the hook call in `Overlay`, the hook and the setting. `useWheelRelease` is separate (always on, a fix for Steam). |
 | **Clock button** | `clockButton` | `ClockButton`, `findClock`, `clockItem` | - | Remove `<ClockButton>` from `Overlay`, the component and the setting. |
 | **Docks** (up to four) | `docks`, `docksAll` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates and Location, `DockSettings`, breathing/peek, the empty-dock placeholder (`EMPTY_DOCK_TEXT`) | `press_keys` (uinput), `_clean_docks`, `_clean_buttons`, `DOCK_DEFAULTS`, `MAIN_DOCK` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Dock" group in `Content`, and `docks` / `docksAll` and the dock defaults (both files). |
@@ -409,13 +409,13 @@ includes it). Figures from the December 2026 audit build:
 |---|---|---|
 | Plugin installed, every feature off | 0.08 % | 0.3 % / 8.1 % |
 | Row arrows only | 0.10 % | 7.1 % / 15.1 % |
-| Arrows on All Rows | 5.8 % | 10.3 % / 17.0 % |
+| Arrows on All Rows | 2.1 % (5.8 % before 20d) | 7.2 % / 13.9 % |
 | Middle-drag only | 0.07 % | 0.3 % / 8.2 % |
 | Clock button only | 0.29 % | 0.5 % / 9.2 % |
-| Dock only (Main Dock) | 1.45 % | 2.0 % / 10.3 % |
-| Four docks (roll-out, backdrop) | 1.85 % | 2.3 % / 9.5 % |
+| Dock only (Main Dock) | 1.4 % | 1.9 % / 9.9 % |
+| Four docks (roll-out, backdrop) | 2.0 % | 2.4 % / 9.4 % |
 | Click-to-keyboard / Accessibility button / chords | < 0.1 % each | ~0.3 % / ~8.5 % |
-| Everything on (defaults) | 1.58 % | 8.5 % / 15.8 % |
+| Everything on (defaults) | 1.7 % | 8.0 % / 14.9 % |
 
 The test page has no Steam bottom bar, which is the costliest case for the dock's bar check (on real Steam, with the
 bar showing, the first look finds it).
