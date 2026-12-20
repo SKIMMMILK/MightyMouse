@@ -3114,6 +3114,30 @@ function steamBarButtonAt(doc: Document, win: Window, x: number, y: number): HTM
 
 // "Turn on Docks": off hides every dock (and its settings).
 const docksShown = (st: Settings) => st.docksAll;
+// One timer per window and period shared by every dock (D2): four docks used to run four of each of their
+// timers (0.1 s menu-follow, 0.5 s bottom-bar check, 1 s probe); now each period is a single timer that calls
+// every dock's check in turn, and stops when the last dock lets go.
+const sharedTimers = new Map<string, { win: Window; id: number; fns: Set<() => void> }>();
+function sharedInterval(win: Window, ms: number, fn: () => void): () => void {
+  let key = "";
+  for (const [k, v] of sharedTimers) if (v.win === win && k.endsWith(`|${ms}`)) key = k;
+  if (!key) {
+    key = `${sharedTimers.size}-${Date.now()}|${ms}`;
+    const fns = new Set<() => void>();
+    const id = win.setInterval(() => fns.forEach((f) => f()), ms);
+    sharedTimers.set(key, { win, id, fns });
+  }
+  const t = sharedTimers.get(key)!;
+  t.fns.add(fn);
+  return () => {
+    t.fns.delete(fn);
+    if (t.fns.size === 0) {
+      win.clearInterval(t.id);
+      sharedTimers.delete(key);
+    }
+  };
+}
+
 const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const st = useSettings();
   const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
@@ -3224,9 +3248,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       }
     };
     check();
-    const t = win.setInterval(check, 500);
+    const stop = sharedInterval(win, 500, check);
     return () => {
-      win.clearInterval(t);
+      stop();
       panelRef.current?.querySelectorAll("[data-yield]").forEach((e) => e.removeAttribute("data-yield"));
     };
   }, [win, doc, s.dockEnabled, index]);
@@ -3404,15 +3428,16 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     };
     // Timers (kept cheap): following Steam's menu only reads one number, so it runs often to start
     // the slide promptly; the window list and the "is something on top of us" probe run rarely.
-    const menuTimer = win.setInterval(followMenu, 100);
+    // (shared with the other docks, see sharedInterval)
+    const stopMenu = sharedInterval(win, 100, followMenu);
     let ticks = 0;
-    const timer = win.setInterval(() => {
+    const stopProbe = sharedInterval(win, 1000, () => {
       if (ticks++ % 2 === 0) syncWindows(); // every 2 s
       probe();
-    }, 1000);
+    });
     return () => {
-      win.clearInterval(menuTimer);
-      win.clearInterval(timer);
+      stopMenu();
+      stopProbe();
       detachers.forEach((off) => off());
       detachers.clear();
       setHot(null);
