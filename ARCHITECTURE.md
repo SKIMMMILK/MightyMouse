@@ -67,7 +67,7 @@ handling, chord detection.
 ## Settings
 
 - The frontend keeps the settings in `current`; `update(patch)` changes them, tells every component
-  (`listeners`) and sends the patch to the backend (`set_settings`), which validates and saves it.
+  (`settingsSignal`) and sends the patch to the backend (`set_settings`), which validates and saves it.
 - **Docks:** every dock is an entry in `docks` (at most 4), with the options in `DockCfg` plus an `id`; the first
   one is no different and can be removed (the list can be empty). Its buttons are its `customButtons` (key presses
   or Steam shortcuts, including Quick Access `qam`, keyboard `osk` and the scroll buttons). Always read a dock
@@ -460,8 +460,10 @@ Larger changes not made, for discussion (each is safe to leave as it is):
 3. **Arrows on All Rows cost (~5.8 % idle on the test page).** Each row's visible part is re-checked about three
    times a second. Rows that have not moved could be re-checked less often, at the price of arrows reacting a bit
    later when a menu slides over a row.
-4. **One small "store" helper.** Settings, breathing, peeking, open groups, collapse requests and icons each have
-   their own hand-written "value + list of listeners" (six copies of the same pattern).
+4. ~~One small "store" helper.~~ Done in 20d: `makeSignal` / `useSignal` serve settings, breathing, peeking, open
+   groups and Steam icons (a value in a plain variable plus a signal; `useSignal` draws again only when the value
+   read changes). Collapse requests stay their own small set: they are one-off messages carrying which groups to
+   shut, not a value to follow.
 5. **Magnifier button.** Kept (user's choice); since 20d it toggles Steam's magnifier (see Magnifier).
 6. **Split the two big components.** `Dock` (~500 lines) and `HoverArrows` (~600 lines) are each one function with
    many effects; splitting them into named hooks would make each part easier to find and change.

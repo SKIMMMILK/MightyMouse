@@ -153,8 +153,44 @@ const FALLBACK_ICONS: Record<string, FC<{ size?: number }>> = {
   "q-notif": FaBell, "q-settings": FaCog, "q-perf": FaBolt, "q-music": FaMusic, "q-help": FaQuestionCircle,
   "q-decky": FaPlug, screenreader: FaUniversalAccess, magnifier: FaSearchPlus,
 };
+// ---------- signals: values kept outside React that components follow ----------
+// A value lives in a plain variable (so non-React code reads it too); its signal tells the components that
+// use it to draw again when it changes. One helper for what used to be five hand-written copies of the same
+// "set of listeners" pattern (settings, breathing, peeking, open groups, Steam icons).
+type Signal = { version: number; notify: () => void; subscribe: (f: () => void) => () => void };
+function makeSignal(): Signal {
+  const subs = new Set<() => void>();
+  const sig: Signal = {
+    version: 0,
+    notify: () => {
+      sig.version++;
+      subs.forEach((f) => f());
+    },
+    subscribe: (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+  };
+  return sig;
+}
+// Follows `sig`: returns read() (always the latest value) and draws the component again when the signal
+// fires and read() gives something new (an unchanged value draws nothing).
+function useSignal<T>(sig: Signal, read: () => T = () => sig.version as unknown as T): T {
+  const r = useRef(read);
+  r.current = read;
+  const [, setV] = useState<T>(read);
+  useSafeEffect(() => {
+    const f = () => setV(() => r.current());
+    f(); // anything that changed between drawing and subscribing
+    return sig.subscribe(f);
+  }, []);
+  return read();
+}
+
 const steamIcons = new Map<string, string>(); // shortcut id -> Steam's SVG markup
-const iconListeners = new Set<() => void>();
+const iconSignal = makeSignal();
 let iconTries = 0;
 // The React fiber of a DOM node (Steam's UI is React; the fiber holds the key Steam gave the element).
 function fiberOf(el: Element): { key?: unknown; return?: unknown } | null {
@@ -211,20 +247,13 @@ function scanSteamIcons(main: Window) {
       }
     }
   }
-  if (found) iconListeners.forEach((f) => f());
+  if (found) iconSignal.notify();
 }
 // The icon for a shortcut: Steam's own if it was found, else the standard one.
 const DOCK_FN_GLYPHS: Record<string, string> = { qam: "···", osk: "⌨" };
 // Re-draws the calling component when more of Steam's icons have been found (see scanSteamIcons).
 function useSteamIcons() {
-  const [, tick] = useState(0);
-  useSafeEffect(() => {
-    const f = () => tick((n) => n + 1);
-    iconListeners.add(f);
-    return () => {
-      iconListeners.delete(f);
-    };
-  }, []);
+  useSignal(iconSignal);
 }
 // Looks for Steam's icons now and every 5 s for a minute (once at a time, shared by every dock).
 let iconScanUntil = 0;
@@ -508,12 +537,12 @@ const pressKeys = callable<[keys: string[]], boolean>("press_keys");
 const setSettings = callable<[settings: Partial<Settings>], Settings>("set_settings");
 
 // The live settings object. Kept in module scope (not React state) so the overlay, the settings
-// panel and non-React code all read the same values; `listeners` tells React components to re-render.
+// panel and non-React code all read the same values; `settingsSignal` tells React components to re-render.
 let current: Settings = { ...DEFAULTS };
 // Display name; replaced by the name in plugin.json once the backend answers, so a rename follows.
 let pluginName = "Mighty Mouse"; // replaced by the name in plugin.json once the backend answers
-// Components subscribed to settings changes (see useSettings).
-const listeners = new Set<() => void>();
+// Fires when the settings (or the plugin's name) change (see useSettings).
+const settingsSignal = makeSignal();
 
 // Applies a settings change immediately in the UI, then saves it through the backend.
 // ---------- docks ----------
@@ -724,20 +753,13 @@ function addDock(t: DockTemplate, corner: Anchor) {
 
 function update(patch: Partial<Settings>) {
   current = { ...current, ...patch };
-  listeners.forEach((l) => l());
+  settingsSignal.notify();
   setSettings(patch).catch(() => {});
 }
 
 // React hook: returns the current settings and re-renders the component when they change.
 function useSettings(): Settings {
-  const [, force] = useState(0);
-  useSafeEffect(() => {
-    const l = () => force((n) => n + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  }, []);
+  useSignal(settingsSignal); // the version: the plugin's name changing draws again too
   return current;
 }
 
@@ -4340,40 +4362,29 @@ const CustomButtonHeader: FC<{ n: number; count: number; onMove: (dir: -1 | 1) =
 // (that dock button breathes), or "dock:<id>" for a whole dock's bar (every
 // button of that dock breathes). A dock in hover mode rolls out meanwhile, so the user can see it.
 let breatheId: string | null = null;
-const breatheListeners = new Set<() => void>();
+const breatheSignal = makeSignal();
 function setBreathe(id: string | null) {
   if (breatheId === id) return;
   breatheId = id;
-  breatheListeners.forEach((f) => f());
+  breatheSignal.notify();
 }
 // The dock whose settings are being worked on (pointer or controller focus anywhere in them): if it
 // rolls out on hover, it stays rolled out meanwhile so edits can be seen as they happen. No breathing.
 // It lingers a moment after the pointer leaves (a dropdown's list opening elsewhere, a quick slip).
 let peekId: string | null = null;
 let peekTimer = 0;
-const peekListeners = new Set<() => void>();
+const peekSignal = makeSignal();
 function peekDockSoon(id: string | null) {
   window.clearTimeout(peekTimer);
   const set = (v: string | null) => {
     if (peekId === v) return;
     peekId = v;
-    peekListeners.forEach((f) => f());
+    peekSignal.notify();
   };
   if (id) set(id);
   else peekTimer = window.setTimeout(() => set(null), 1000);
 }
-function usePeek(): string | null {
-  const [v, setV] = useState(peekId);
-  useSafeEffect(() => {
-    const f = () => setV(peekId);
-    peekListeners.add(f);
-    f();
-    return () => {
-      peekListeners.delete(f);
-    };
-  }, []);
-  return v;
-}
+const usePeek = (): string | null => useSignal(peekSignal, () => peekId);
 // A dock's bar waits half a second before its dock starts breathing (custom buttons start at once).
 let dockBreatheTimer = 0;
 function breatheDockSoon(id: string | null) {
@@ -4381,18 +4392,7 @@ function breatheDockSoon(id: string | null) {
   if (id) dockBreatheTimer = window.setTimeout(() => setBreathe(id), 500);
   else if (breatheId?.startsWith("dock:")) setBreathe(null);
 }
-function useBreathe(): string | null {
-  const [v, setV] = useState(breatheId);
-  useSafeEffect(() => {
-    const f = () => setV(breatheId);
-    breatheListeners.add(f);
-    f();
-    return () => {
-      breatheListeners.delete(f);
-    };
-  }, []);
-  return v;
-}
+const useBreathe = (): string | null => useSignal(breatheSignal, () => breatheId);
 
 // The custom button waiting for its keys to be pressed. Kept outside the component because choosing
 // "Custom Keys" closes the Action list window and Steam then rebuilds the panel; the rebuilt row picks
@@ -4570,23 +4570,10 @@ function collapseAll(match: KeyMatch = () => true) {
 // Groups open on screen right now, by id (a group inside a shut group is not on screen), so each
 // "Collapse ..." button is only offered while there is something for it to collapse.
 const openNow = new Map<object, string>();
-const openNowListeners = new Set<() => void>();
-const openNowChanged = () => openNowListeners.forEach((f) => f());
-function useAnyOpen(match: KeyMatch = () => true): boolean {
-  const m = useRef(match);
-  m.current = match;
-  const calc = () => Array.from(openNow.values()).some((k) => m.current(k));
-  const [any, setAny] = useState(calc);
-  useSafeEffect(() => {
-    const f = () => setAny(calc());
-    openNowListeners.add(f);
-    f();
-    return () => {
-      openNowListeners.delete(f);
-    };
-  }, []);
-  return any;
-}
+const openNowSignal = makeSignal();
+const openNowChanged = () => openNowSignal.notify();
+const useAnyOpen = (match: KeyMatch = () => true): boolean =>
+  useSignal(openNowSignal, () => Array.from(openNow.values()).some((k) => match(k)));
 // Every "Collapse ..." button: its text between two up arrows (the arrow the section bars use).
 const upMark = (
   <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
@@ -5751,7 +5738,7 @@ export default definePlugin(() => {
     .then((n) => {
       if (n) {
         pluginName = n;
-        listeners.forEach((l) => l());
+        settingsSignal.notify();
       }
     })
     .catch(() => {});
@@ -5759,7 +5746,7 @@ export default definePlugin(() => {
     .then((s) => {
       const merged: Settings = { ...DEFAULTS, ...s };
       current = merged;
-      listeners.forEach((l) => l());
+      settingsSignal.notify();
     })
     .catch(() => {});
 
