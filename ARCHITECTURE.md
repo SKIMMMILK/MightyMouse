@@ -168,14 +168,12 @@ Using the hovered tile made the arrows bob as tiles lift on hover. The container
 ignored; during a scroll animation the previous position is kept. The arrows line up with the box art
 (`artBand`), not the caption room under it.
 
-**Page scrolling pauses the arrows (20e).** While the page scrolls up or down (a scroll event from anything but
-an arrowed row), every row arrow is hidden (`scrollHidden`) and nothing is measured: no per-frame `measure` /
-`updateExtras`, and the mouse moves Chromium sends for a still pointer over a scrolling page are ignored. 250 ms
-after the last scroll (`VSCROLL_SETTLE_MS`, `vScrollSettled`) the row under the pointer is found and measured once,
-all rows are updated, and the arrows fade back in. Before, a row scrolling under a still pointer was adopted and
-re-measured every frame, which stuttered the device's home page (more so with middle-drag + wheel). Test page,
-wheel scrolling with a still pointer: script 5.6-6.8 % -> 1.0-1.3 %; with Arrows on All Rows 7-8 % -> 0.8 % (t67).
-This cost was already there in 19f, so it is not from the recent builds.
+**Page scrolling (tried in 20e, reverted in 20f).** The arrows follow a vertical page scroll frame by frame
+(`onScroll` -> `measure` / `updateExtras`), and a row scrolling under a still pointer is adopted from the mouse
+moves Chromium sends then. 20e hid the arrows and measured nothing while the page scrolled (test page: script
+5.6-8 % -> about 1 %), but on the device it did not feel smoother (the home page is choppy with the plugin off too)
+and the user prefers the arrows moving with the page, so it was undone. `dev/test-rig/page6.html` (a Steam-like
+home page with a vertical scroll and picture rows) stays for measuring this.
 
 **Arrows on All Rows (`scanRows`, `updateExtras`).** Rows on screen are looked for at most once a second, and
 each is placed by the same rules as the hovered row (`arrowPlacement`, `steadyBand`), so an arrow does not move

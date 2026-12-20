@@ -840,7 +840,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20e";
+const BUILD = "2026-12-20f";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2322,12 +2322,6 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   // the arrows never sit over tiles that are being navigated without the mouse.
   const [navHidden, setNavHidden] = useState(false);
   const navHiddenRef = useRef(false);
-  // While the page scrolls up or down every arrow is hidden, and nothing is measured; a quarter of a second
-  // after it stops, the row under the pointer (and every row, with Arrows on All Rows) is measured once and
-  // the arrows come back. Measuring rows and placing arrows on every frame of a page scroll was what made
-  // scrolling the home page stutter on the device (20e).
-  const [scrollHidden, setScrollHidden] = useState(false);
-  const scrollHiddenRef = useRef(false);
 
   useSafeEffect(() => {
     const win = doc.defaultView;
@@ -2529,10 +2523,8 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
 
     const onMove = (e: MouseEvent) => {
-      const real = pointerMoved(e); // a real move (not a page scroll under a still mouse) shows hidden arrows again
+      pointerMoved(e); // a real move (not a page scroll under a still mouse) shows hidden arrows again
       ptr.current = { x: e.clientX, y: e.clientY };
-      // the page scrolling under a still mouse: the row under it is looked for once the scroll stops
-      if (!real && settleTimer) return;
       // The pointer is on one of our own arrows: that counts as being on the row. (A flush arrow can
       // sit outside the row's box, at the screen edge; looking through it to the page behind would
       // drop the row, and the arrow would vanish just as it is clicked.)
@@ -2559,34 +2551,10 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
         else if (Date.now() >= Math.max(graceUntil.current, rowActivity.until)) clear();
       });
     };
-    // Page scrolling (up / down): arrows hidden, nothing measured until it stops (see scrollHidden).
-    const VSCROLL_SETTLE_MS = 250;
-    let settleTimer = 0;
-    const vScrollSettled = () => {
-      settleTimer = 0;
-      const p = ptr.current;
-      const el = p ? findAt(p.x, p.y) ?? activeRowAt(p.x, p.y) : null;
-      if (!el) clear();
-      else if (el !== tRef.current) adopt(el);
-      else measure();
-      updateExtras();
-      scrollHiddenRef.current = false;
-      setScrollHidden(false);
-    };
-    // A row scroll re-clips its arrows straight away.
+    // Any scroll (page or row) re-clips the arrows straight away.
     const onScroll = (e: Event) => {
       // the page scrolled, not a row
-      if (e.target !== tRef.current && !extraState.has(e.target as HTMLElement)) {
-        lastVScroll.current = Date.now();
-        if (!tRef.current && !current.arrowsAll) return;
-        if (!scrollHiddenRef.current) {
-          scrollHiddenRef.current = true;
-          setScrollHidden(true);
-        }
-        win.clearTimeout(settleTimer);
-        settleTimer = win.setTimeout(vScrollSettled, VSCROLL_SETTLE_MS);
-        return;
-      }
+      if (e.target !== tRef.current && !extraState.has(e.target as HTMLElement)) lastVScroll.current = Date.now();
       if (raf2 || (!tRef.current && !current.arrowsAll)) return;
       raf2 = win.requestAnimationFrame(() => {
         raf2 = 0;
@@ -2596,7 +2564,6 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
     // Keeps arrows glued to the row, and drops them when the page changes.
     const timer = win.setInterval(() => {
-      if (settleTimer) return; // the page is scrolling: see vScrollSettled
       updateExtras();
       const t = tRef.current;
       if (!t) return;
@@ -2674,7 +2641,6 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       win.clearTimeout(leaveTimer);
       doc.removeEventListener("visibilitychange", onVis);
       win.clearInterval(timer);
-      win.clearTimeout(settleTimer);
       if (raf) win.cancelAnimationFrame(raf);
       if (raf2) win.cancelAnimationFrame(raf2);
     };
@@ -2764,7 +2730,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
           left={side === "l" ? v.lx : v.rx}
           vw={v.vw}
           band={band}
-          on={(side === "l" ? v.lOn : v.rOn) && !navHidden && !scrollHidden}
+          on={(side === "l" ? v.lOn : v.rOn) && !navHidden}
           shade={s.arrowShade}
           intensity={s.arrowIntensity}
           flat={s.arrowFlush}
