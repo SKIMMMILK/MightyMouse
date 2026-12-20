@@ -1,7 +1,7 @@
 // 19d: every dock alike. Fresh install (Main Dock: bottom left 240,1, Home / Library / Quick Access / Keyboard,
 // no Quick Access / Keyboard toggles, removable); with no docks "Add a Dock"; a template asks for a Location
 // (corner defaults, +40 when taken; Copy skips it); an empty dock's placeholder while its settings are hovered;
-// wording (clock arrows, Dock "&", "Turn on Docks").
+// wording (clock arrows, Dock "&"; "Turn on Docks" became the Dock section's switch in 20g).
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 4000 } });
@@ -16,7 +16,7 @@ const { chromium } = require("playwright");
   console.log("fresh install, on screen:", JSON.stringify(await docks()));
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
   console.log("Dock section:", JSON.stringify(await texts()));
-  console.log("Turn on Docks description:", await p.evaluate(() => { const el = document.querySelector('#content [data-label="Turn on Docks"]'); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.description)) f = f.return; return f && f.memoizedProps.description; }));
+  console.log("(20g) section switches:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content button.tgl")).map((b) => `${b.parentElement.textContent.trim()}=${b.getAttribute("aria-pressed")}`))));
   await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450);
   const t = await texts();
   console.log("Main Dock opened:", JSON.stringify(t.slice(t.indexOf("Main Dock"))), "| Quick Access / Keyboard toggles gone:", !t.includes("Quick Access Button") && !t.includes("On-Screen Keyboard Button"));

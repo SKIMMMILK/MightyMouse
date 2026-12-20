@@ -95,9 +95,9 @@ The "Remove cleanly" column says what to delete for a full removal. After removi
 
 | Feature | Settings | Frontend | Backend | Remove cleanly |
 |---|---|---|---|---|
-| **Row arrows** (hovered row) | `arrows`, `arrowShade`, `arrowIntensity`, `arrowFlush`, `arrowFixed`, `gameArrowOffset`, `gameArrowHeight` | `HoverArrows`, `FadeArrow`, `arrowPlacement`, `steadyBand`, `artBand`, `rememberedArt`, `visibleBand`; "Mouse Navigation" group in `Content` | - | Remove `<HoverArrows>` from `Overlay`, the component and the arrow helpers, the settings and their panel rows. Keep `isScroller`/`isShown`/`rowAt`: middle-drag and the dock's scroll buttons use them. |
+| **Row arrows** (hovered row) | `arrows` (and the section switch `navAll`), `arrowShade`, `arrowIntensity`, `arrowFlush`, `arrowFixed`, `gameArrowOffset`, `gameArrowHeight` | `HoverArrows`, `FadeArrow`, `arrowPlacement`, `steadyBand`, `artBand`, `rememberedArt`, `visibleBand`; "Mouse Navigation" group in `Content` | - | Remove `<HoverArrows>` from `Overlay`, the component and the arrow helpers, the settings and their panel rows. Keep `isScroller`/`isShown`/`rowAt`: middle-drag and the dock's scroll buttons use them. |
 | **Arrows on All Rows** | `arrowsAll` | `createAllRows` (made by `HoverArrows`): `scanRows`, `updateExtras`, `extras` state; hides on controller/keyboard input (`vgp_onbuttondown`) | - | Delete the `extras` parts of `HoverArrows` and the setting. |
-| **Middle-mouse drag** | `middleDrag` | `useMiddleDrag`, `haltMomentum`, `markRowActive`/`rowActivity` | - | Remove the hook call in `Overlay`, the hook and the setting. `useWheelRelease` is separate (always on, a fix for Steam). |
+| **Middle-mouse drag** | `middleDrag` (and the section switch `navAll`) | `useMiddleDrag`, `haltMomentum`, `markRowActive`/`rowActivity` | - | Remove the hook call in `Overlay`, the hook and the setting. `useWheelRelease` is separate (always on, a fix for Steam). |
 | **Clock button** | `clockButton` | `ClockButton`, `findClock`, `clockItem` | - | Remove `<ClockButton>` from `Overlay`, the component and the setting. |
 | **Docks** (up to four) | `docks`, `docksAll` | `Dock`, `layout`, `CSS`, glyphs, `SHORTCUTS`, templates and Location, `DockSettings`, breathing/peek, the empty-dock placeholder (`EMPTY_DOCK_TEXT`) | `press_keys` (uinput), `_clean_docks`, `_clean_buttons`, `DOCK_DEFAULTS`, `MAIN_DOCK` | Remove the `<Dock>` elements from `Overlay`, the dock sections, `DockSettings` and the "Dock" group in `Content`, and `docks` / `docksAll` and the dock defaults (both files). |
 | - dock button: screen reader | (a `SHORTCUTS` entry) | `toggleScreenReader` (`SteamClient.Settings.SetSetting`, field 26001) | `is_game_mode` | Delete the `SHORTCUTS` entry, the function and `is_game_mode`. (See "Retiring a dock button action" below.) |
@@ -359,6 +359,15 @@ into "Hide Advanced Appearance Settings", between up arrows like the "Collapse .
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
 choosing roll-out again on a dock that already rolls out keeps the user's direction.
+
+**Section switches (`Collapsible` `master`, `SectionSwitch`; 20g).** Each main section draws its own title (Steam's
+section-title class, `SECTION_TITLE_CLASS`; the `PanelSection` has no title of its own) with an on/off switch at
+the right (Decky's `Toggle`, or a plain On / Off button if missing). Off: the title, switch and description stay;
+the bar and everything inside are not drawn, and every setting inside keeps its value. The switches are the
+sections' old master settings, whose rows went: QAM Clock Shortcut `clockButton` (nothing else inside, so it has
+no bar), In-Game Steam Menu `chordEnabled`, Auto On-Screen Keyboard `autoOsk` (Web Pages stays inside), Dock
+`docksAll` (was "Turn on Docks"). Mouse Navigation has two features, so it got its own `navAll`, which turns off
+both the row arrows and middle-drag (`s.navAll && s.arrows`, `s.navAll && s.middleDrag`) without touching them.
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
 text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the

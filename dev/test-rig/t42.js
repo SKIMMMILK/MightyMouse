@@ -10,7 +10,7 @@ const run = async (settings, steps) => {
   await p.waitForTimeout(500);
   await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
   const look = () => p.evaluate(() => {
-    const sec = Array.from(document.querySelectorAll("#content .pst")).find((t) => t.textContent === "Dock").parentElement;
+    const sec = Array.from(document.querySelectorAll("#content .pst")).find((t) => t.textContent === "Dock").closest(".ps");
     const labels = Array.from(sec.querySelectorAll("[data-label], button.bi, button.dlg")).map((e) => e.getAttribute("data-label") || e.textContent.trim()).filter((t) => t && !/^$/.test(t));
     return { panel: labels.slice(0, 7), docksOnScreen: document.querySelectorAll("[data-ma-dock]").length };
   });
@@ -22,7 +22,8 @@ const run = async (settings, steps) => {
   await run({ dockEnabled: true }, async (p, look) => console.log("only Main Dock:", JSON.stringify(await look())));
   await run({ dockEnabled: true, extraDocks: [extra] }, async (p, look) => {
     console.log("two docks:", JSON.stringify(await look()));
-    const toggle = (v) => p.evaluate((v) => { const el = document.querySelector('#content [data-label="Turn on Docks"]'); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.label === "Turn on Docks")) f = f.return; f.memoizedProps.onChange(v); }, v);
+    // (20g) the Dock section's own switch, next to its title, replaced "Turn on Docks"
+    const toggle = (v) => p.evaluate((v) => { const sw = Array.from(document.querySelectorAll("#content button.tgl")).find((b) => b.parentElement.textContent.trim() === "Dock"); if ((sw.getAttribute("aria-pressed") === "true") !== v) sw.click(); }, v);
     await toggle(false); await p.waitForTimeout(400);
     console.log("all docks off:", JSON.stringify(await look()));
     await toggle(true); await p.waitForTimeout(400);

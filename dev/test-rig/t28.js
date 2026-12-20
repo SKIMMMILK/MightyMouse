@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
     const tb = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
     const titles = Array.from(document.querySelectorAll("#content .pst"));
     return titles.map((t, i) => {
-      const sec = t.parentElement; const btn = sec.querySelector(".dlg");
+      const sec = t.closest(".ps"); const btn = sec.querySelector(".dlg[aria-label^=\"Show \"], .dlg[aria-label^=\"Hide \"]");
       const out = { title: t.textContent };
       if (btn) out.titleToBar = Math.round(btn.getBoundingClientRect().top - tb(t).bottom);
       const nextT = titles[i + 1];

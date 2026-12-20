@@ -458,9 +458,10 @@ type ChordAction = "menu" | "qam" | "esc" | "custom" | "empty";
 type Settings = {
   arrows: boolean; // hover arrows on game rows
   arrowsAll: boolean; // arrows on every scrollable row on screen, not only the hovered one
-  docksAll: boolean; // "Turn on Docks": off hides every dock and its settings
+  docksAll: boolean; // the Dock section's switch: off hides every dock and its settings
   docks: DockCfg[]; // every dock (at most MAX_DOCKS), in the panel's order; see "docks" below
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
+  navAll: boolean; // Mouse Navigation's section switch: off turns off its arrows and middle-drag (both keep their own settings)
   autoOskWeb: boolean; // the click-a-text-field keyboard also works in Steam's web browser
   autoOsk: boolean; // clicking a text field with the mouse opens the on-screen keyboard
   arrowShade: "dark" | "light"; // tint of the arrows on game rows
@@ -512,6 +513,7 @@ const DEFAULTS: Settings = {
   docksAll: true,
   docks: [MAIN_DOCK], // until the backend answers; a fresh install gets the same from main.py
   middleDrag: true,
+  navAll: true,
   autoOskWeb: true,
   arrowShade: "dark",
   arrowIntensity: 60,
@@ -840,7 +842,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20f";
+const BUILD = "2026-12-20g";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2301,6 +2303,7 @@ function createNavHider(doc: Document, ref: ArrowRefs["ref"], navHiddenRef: { cu
 
 const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   const s = useSettings();
+  const arrowsOn = s.navAll && s.arrows; // the Mouse Navigation section switch and the arrows' own
   const ref = useRef<HTMLDivElement>(null);
   const tRef = useRef<HTMLElement | null>(null);
   const ptr = useRef<{ x: number; y: number } | null>(null);
@@ -2325,7 +2328,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
 
   useSafeEffect(() => {
     const win = doc.defaultView;
-    if (!win || !s.arrows) {
+    if (!win || !arrowsOn) {
       tRef.current = null;
       lastKey.current = "";
       setView(null);
@@ -2644,7 +2647,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       if (raf) win.cancelAnimationFrame(raf);
       if (raf2) win.cancelAnimationFrame(raf2);
     };
-  }, [s.arrows, doc]);
+  }, [arrowsOn, doc]);
 
   // Continuous scroll while an arrow is held (see HOLD_MS). The row is moved directly, frame by
   // frame, the same way a flicked middle-drag coasts (snapping and smooth scrolling switched off
@@ -2740,7 +2743,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       );
     }
   };
-  if (s.arrows) {
+  if (arrowsOn) {
     for (const x of extras) if (x.el !== tRef.current) addArrows(x.el, x.v, x.el);
     if (view && tRef.current) addArrows(tRef.current, view);
   }
@@ -3160,7 +3163,7 @@ function steamBarButtonAt(doc: Document, win: Window, x: number, y: number): HTM
   return null; // not inside the bottom bar
 }
 
-// "Turn on Docks": off hides every dock (and its settings).
+// The Dock section's switch (docksAll): off hides every dock (and its settings).
 const docksShown = (st: Settings) => st.docksAll;
 // One timer per window and period shared by every dock (D2): four docks used to run four of each of their
 // timers (0.1 s menu-follow, 0.5 s bottom-bar check, 1 s probe); now each period is a single timer that calls
@@ -4269,7 +4272,7 @@ const Overlay: FC = () => {
   const rootRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
   useAutoOsk(doc, s.autoOsk);
-  useMiddleDrag(doc, s.middleDrag);
+  useMiddleDrag(doc, s.navAll && s.middleDrag);
   useWheelRelease(doc); // always on: a fix for Steam's snap-back, not an option
   const { hidden, dockHidden } = useOverlayHidden(doc);
   useSafeEffect(() => {
@@ -4761,7 +4764,12 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // description (top-level sections only): one sentence in small text between Steam's section title and the
 // bar, always shown.
 // closes: ids of sibling groups that shut when this one opens (only one of them open at a time).
+// master (top-level sections only): the section's on/off switch, drawn with the title (which the section then
+// draws itself, instead of Steam's PanelSection title). Off: only the title, switch and description stay; the
+// bar and everything inside are not shown, and every setting inside keeps its value for when it is back on.
+// A section with nothing inside but its switch has no bar.
 const Collapsible: FC<{
+  master?: { on: boolean; set: (on: boolean) => void };
   title: string;
   id?: string;
   header?: boolean;
@@ -4771,7 +4779,7 @@ const Collapsible: FC<{
   endLine?: boolean;
   onHover?: (on: boolean) => void;
   children?: ReactNode;
-}> = ({ title, id, header, description, closes, nested, endLine, onHover, children }) => {
+}> = ({ title, id, header, master, description, closes, nested, endLine, onHover, children }) => {
   const key = id ?? title;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
@@ -4883,8 +4891,18 @@ const Collapsible: FC<{
       if (t2) w?.clearTimeout(t2);
     };
   }, [header, open, mounted]);
+  const hasBody = Children.toArray(children).length > 0;
+  const barShown = !master || (master.on && hasBody);
   const headerRow = header ? (
     <>
+      {master && (
+        <Focusable style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div className={SECTION_TITLE_CLASS} style={{ flex: 1, minWidth: 0 }}>
+            {title}
+          </div>
+          <SectionSwitch on={master.on} set={master.set} title={title} />
+        </Focusable>
+      )}
       {description && (
         // always shown, open or shut; close under the title, like a subtitle, then the usual gap down to the
         // bar (with the bar's own 6 px padding), which the space after a shut section's line copies (tighten)
@@ -4892,6 +4910,10 @@ const Collapsible: FC<{
           <span data-ma-desc-text="">{description}</span>
         </div>
       )}
+      {!barShown ? (
+        // switched off (or nothing inside): just the line that closes off a shut section
+        <div ref={barRef} style={{ paddingTop: 6, borderBottom: "1px solid rgba(255,255,255,0.08)" }} />
+      ) : (
       <div ref={barRef} style={{ paddingTop: 6, paddingBottom: 6, borderBottom: open ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
         <DialogButton
           onClick={() => setOpen((o) => !o)}
@@ -4903,6 +4925,7 @@ const Collapsible: FC<{
           </svg>
         </DialogButton>
       </div>
+      )}
     </>
   ) : null;
   const arrowMark = (
@@ -4961,7 +4984,7 @@ const Collapsible: FC<{
       </PanelSectionRow>
       </div>
       )}
-      {mounted && (
+      {mounted && barShown && (
         <div
           style={{
             display: "grid",
@@ -5006,6 +5029,23 @@ const Collapsible: FC<{
       )}
       {header && <div ref={endRef} />}
     </>
+  );
+};
+
+// A top-level section's on/off switch (Steam's own switch, as in its settings; a plain On / Off button if this
+// Steam / Decky version does not offer it).
+const SECTION_TITLE_CLASS = ((staticClasses as unknown as Record<string, string>).PanelSectionTitle ?? "") as string;
+const SectionSwitch: FC<{ on: boolean; set: (on: boolean) => void; title: string }> = ({ on, set, title }) => {
+  const Toggle = (DeckyUI as unknown as { Toggle?: FC<{ value: boolean; onChange?: (v: boolean) => void }> }).Toggle;
+  if (Toggle) return <Toggle value={on} onChange={(v) => set(v)} />;
+  return (
+    <DialogButton
+      aria-label={`${title}: ${on ? "on" : "off"}`}
+      onClick={() => set(!on)}
+      style={{ minWidth: 0, width: 56, padding: "2px 8px" }}
+    >
+      {on ? "On" : "Off"}
+    </DialogButton>
   );
 };
 
@@ -5510,22 +5550,16 @@ const Content: FC = () => {
     <>
       <div ref={qamAnchor} style={{ display: "none" }} />
 
-      <PanelSection title="QAM Clock Shortcut">
+      <PanelSection>
         <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
+          master={{ on: s.clockButton, set: (v) => update({ clockButton: v }) }}
           description="Clicking the clock (↑above this menu↑) on Steam opens the right side Quick Access Menu">
-        <PanelSectionRow>
-          <ToggleField
-            label="Clock Opens Quick Access"
-            description="Invisible button over the top-bar clock"
-            checked={s.clockButton}
-            onChange={(v) => update({ clockButton: v })}
-          />
-        </PanelSectionRow>
       </Collapsible>
       </PanelSection>
 
-      <PanelSection title="Mouse Navigation">
+      <PanelSection>
         <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header
+          master={{ on: s.navAll, set: (v) => update({ navAll: v }) }}
           description="Options to scroll Steam menus left and right with on screen arrows or by dragging and swiping with middle mouse click">
         <PanelSectionRow>
           <ToggleField
@@ -5630,85 +5664,59 @@ const Content: FC = () => {
       </Collapsible>
       </PanelSection>
 
-      <PanelSection title="In-Game Steam Menu">
+      <PanelSection>
         <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
+          master={{ on: s.chordEnabled, set: (v) => update({ chordEnabled: v }) }}
           description="Pressing and holding mouse key combos while in game brings up the Steam Menu">
-        <PanelSectionRow>
-          <ToggleField
-            label="Mouse Chord for the Steam Menu"
-            description="Allows the user to return to the Steam Menu without the need for keyboard or controller prompts by pressing and holding a combo of mouse keys"
-            checked={s.chordEnabled}
-            onChange={(v) => update({ chordEnabled: v })}
+        <Collapsible title="Chord Customization" id="chord-custom" endLine>
+          <ChordRow
+            label="Left + Right + Wheel Click"
+            action={s.chordLmrAction}
+            keys={s.chordLmrKeys}
+            onChange={(a, k) => update({ chordLmrAction: a, chordLmrKeys: k })}
           />
-        </PanelSectionRow>
-        {s.chordEnabled && (
-          <Collapsible title="Chord Customization" id="chord-custom" endLine>
-            <ChordRow
-              label="Left + Right + Wheel Click"
-              action={s.chordLmrAction}
-              keys={s.chordLmrKeys}
-              onChange={(a, k) => update({ chordLmrAction: a, chordLmrKeys: k })}
+          <ChordRow
+            label="Back + Forward Side Buttons"
+            action={s.chordSideAction}
+            keys={s.chordSideKeys}
+            onChange={(a, k) => update({ chordSideAction: a, chordSideKeys: k })}
+          />
+          <PanelSectionRow>
+            <SliderField
+              label="Chord Hold Time (ms)"
+              value={s.holdMs}
+              min={200}
+              max={1500}
+              step={100}
+              showValue
+              onChange={(v) => update({ holdMs: v })}
             />
-            <ChordRow
-              label="Back + Forward Side Buttons"
-              action={s.chordSideAction}
-              keys={s.chordSideKeys}
-              onChange={(a, k) => update({ chordSideAction: a, chordSideKeys: k })}
-            />
-            <PanelSectionRow>
-              <SliderField
-                label="Chord Hold Time (ms)"
-                value={s.holdMs}
-                min={200}
-                max={1500}
-                step={100}
-                showValue
-                onChange={(v) => update({ holdMs: v })}
-              />
-            </PanelSectionRow>
-          </Collapsible>
-        )}
+          </PanelSectionRow>
+        </Collapsible>
       </Collapsible>
       </PanelSection>
 
-      <PanelSection title="Auto On-Screen Keyboard">
+      <PanelSection>
         <Collapsible title="Auto On-Screen Keyboard" id="sec:On-Screen Keyboard" header
+          master={{ on: s.autoOsk, set: (v) => update({ autoOsk: v }) }}
           description="Clicking a fillable text box will bring up the On-Screen Keyboard">
         <PanelSectionRow>
           <ToggleField
-            label="Open When Clicking a Text Field"
-            description="Clicking a fillable text box with the mouse will bring up the On-Screen Keyboard"
-            checked={s.autoOsk}
-            onChange={(v) => update({ autoOsk: v })}
+            label="Open in Web Pages Too"
+            description="Also works in Steam's built-in web browser, such as community pages"
+            checked={s.autoOskWeb}
+            onChange={(v) => update({ autoOskWeb: v })}
           />
         </PanelSectionRow>
-        {s.autoOsk && (
-          <PanelSectionRow>
-            <ToggleField
-              label="Open in Web Pages Too"
-              description="Also works in Steam's built-in web browser, such as community pages"
-              checked={s.autoOskWeb}
-              onChange={(v) => update({ autoOskWeb: v })}
-            />
-          </PanelSectionRow>
-        )}
       </Collapsible>
       </PanelSection>
 
-      <PanelSection title="Dock">
+      <PanelSection>
         <Collapsible title="Dock" id="sec:Dock" header
+          master={{ on: s.docksAll, set: (v) => update({ docksAll: v }) }}
           description="Customizable on screen panels & buttons that send commands & keys to Steam. Media controls, brightness & volume, menu shortcuts, even keyboard inputs">
-        {/* Every dock alike: a master switch, then each dock's own collapsible bar, then "Add a Dock". */}
-        {s.docks.length > 0 && (
-          <PanelSectionRow>
-            <ToggleField
-              label="Turn on Docks"
-              description="Shows or hides every dock and their settings"
-              checked={s.docksAll}
-              onChange={(v) => update({ docksAll: v })}
-            />
-          </PanelSectionRow>
-        )}
+        {/* Every dock alike: each dock's own collapsible bar, then "Add a Dock" (the section's switch is the
+            master switch for all docks). */}
         {docksShown(s) && (
         <>
         {s.docks.map((d, i) => (

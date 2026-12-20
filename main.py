@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20f"
+BUILD = "2026-12-20g"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -125,9 +125,10 @@ MAIN_DOCK = {
 DEFAULTS = {
     "arrows": True,
     "arrowsAll": False,        # arrows on every scrollable row on screen, not only the hovered one
-    "docksAll": True,          # "Turn on Docks": off hides every dock and its settings
+    "docksAll": True,          # the Dock section's switch: off hides every dock and its settings
     "docks": [MAIN_DOCK],      # every dock (at most MAX_DOCKS), in the panel's order
     "middleDrag": True,
+    "navAll": True,            # Mouse Navigation's section switch: off turns off its arrows and middle-drag
     "autoOskWeb": True,
     "arrowShade": "dark",      # dark | light
     "arrowIntensity": 60,

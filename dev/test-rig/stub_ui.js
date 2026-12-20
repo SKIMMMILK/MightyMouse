@@ -8,7 +8,7 @@ const __rec = (n) => (...a) => { (window.__nav = window.__nav || []).push(n + "(
 export const Navigation = { OpenQuickAccessMenu(...a) { window.__qam = (window.__qam || 0) + 1; __rec("OpenQuickAccessMenu")(...a); }, OpenMainMenu: __rec("OpenMainMenu"), CloseSideMenus() { window.__closed = (window.__closed || 0) + 1; __rec("CloseSideMenus")(); }, Navigate: __rec("Navigate"), NavigateBack: __rec("NavigateBack"), NavigateToChat: __rec("NavigateToChat"), NavigateToSteamWeb: __rec("NavigateToSteamWeb"), OpenPowerMenu: __rec("OpenPowerMenu") };
 export const Router = { WindowStore: { GamepadUIMainWindowInstance: { MenuStore: { m_eOpenSideMenu: 0 } } } };
 window.__router = Router;
-export const staticClasses = { Title: "t" };
+export const staticClasses = { Title: "t", PanelSectionTitle: "pst" };
 
 export const DialogButton = (p) => React.createElement("button", { className: "dlg", onClick: p.onClick, style: p.style, "aria-label": p["aria-label"] }, p.children);
 export const Field = (p) => React.createElement("div", { className: "fld" }, p.label, p.children);
@@ -23,3 +23,4 @@ export const showContextMenu = (children, target) => {
   const { createRoot } = window.__R; const root = createRoot(host); root.render(children);
   window.__menuTarget = target && target.textContent; window.__closeMenu = () => root.unmount();
 };
+export const Toggle = (p) => React.createElement("button", { className: "tgl", "aria-pressed": String(!!p.value), onClick: () => p.onChange && p.onChange(!p.value) });
