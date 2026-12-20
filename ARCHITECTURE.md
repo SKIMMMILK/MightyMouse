@@ -372,8 +372,9 @@ size, weight, capitals, white), because Steam's title class alone did not style 
 description sits 4 px lower under the switch. Only one main section is open at a time (`SECTION_IDS`, `closes`;
 the opened bar stops near the top like the dock groups). QAM Clock Shortcut has a bar again, holding "Light Up on
 Hover" (`clockHover`: off removes the clock shortcut's hover highlight, for CSS themes where it looks wrong).
-In-Game Steam Menu lists its chord rows directly (no "Chord Customization" group). The sections whose last row is
-a plain setting (Clock, Steam Menu, Keyboard) end with their own divider line when open (`endLine` on a header).
+In-Game Steam Menu lists its chord rows directly (no "Chord Customization" group). Auto On-Screen Keyboard ends with its own
+divider line when open (`endLine` on a header): on the device Steam drew none after its last row, while the Clock
+and Steam Menu sections' last rows already have Steam's line (an extra one there doubled it, 20i).
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
 text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the

@@ -844,7 +844,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20h";
+const BUILD = "2026-12-20i";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -5582,7 +5582,7 @@ const Content: FC = () => {
       <div ref={qamAnchor} style={{ display: "none" }} />
 
       <PanelSection>
-        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header endLine
+        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
           master={{ on: s.clockButton, set: (v) => update({ clockButton: v }) }}
           closes={SECTION_IDS.filter((k) => k !== "sec:Clock")}
           description="Clicking the clock (↑above this menu↑) on Steam opens the right side Quick Access Menu">
@@ -5706,7 +5706,7 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection>
-        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header endLine
+        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
           closes={SECTION_IDS.filter((k) => k !== "sec:In-Game Steam Menu")}
           master={{ on: s.chordEnabled, set: (v) => update({ chordEnabled: v }) }}
           description="Pressing and holding mouse key combos while in game brings up the Steam Menu">
@@ -5756,7 +5756,7 @@ const Content: FC = () => {
         <Collapsible title="Dock" id="sec:Dock" header
           closes={SECTION_IDS.filter((k) => k !== "sec:Dock")}
           master={{ on: s.docksAll, set: (v) => update({ docksAll: v }) }}
-          description="Customizable on screen panels & buttons that send commands & keys to Steam. Media controls, brightness & volume, menu shortcuts, even keyboard inputs">
+          description="Customizable on screen panels & buttons for media controls, brightness & volume, menu shortcuts, keyboard presses, and more.">
         {/* Every dock alike: each dock's own collapsible bar, then "Add a Dock" (the section's switch is the
             master switch for all docks). */}
         {docksShown(s) && (
