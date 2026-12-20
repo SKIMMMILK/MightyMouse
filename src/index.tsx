@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19i";
+const BUILD = "2026-12-19j";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2733,10 +2733,19 @@ const CSS = `
 [data-ma-root]{position:fixed;left:0;top:0;right:auto;bottom:auto;width:0;height:0;margin:0;padding:0;
   border:0;background:transparent;overflow:visible;color:inherit}
 .ma-btn{width:40px;height:var(--ma-h,34px);padding:0;border:none;border-radius:6px;color:#fff;
-  font-size:20px;line-height:var(--ma-h,34px);cursor:pointer;background:var(--ma-bg);
-  box-shadow:inset 0 0 0 1px var(--ma-ring);transition:background .15s ease}
-.ma-ghost .ma-btn{background:transparent;box-shadow:none}
-.ma-btn:hover,.ma-btn[data-hot]{background:var(--ma-hv)}
+  font-size:20px;line-height:var(--ma-h,34px);cursor:pointer;background:none;position:relative;isolation:isolate}
+/* A button's shape and its hover highlight are two layers of their own under its icon or text (.ma-bgl,
+   .ma-hl). Pointing at a button only cross-fades them (opacity), which the graphics card does by itself:
+   nothing is redrawn. Redrawing the button's colour on every hover is what left short lines in that colour at
+   the edges for a moment at Steam's fractional screen scale (only part of the edge pixels got redrawn). */
+.ma-bgl,.ma-hl{position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
+  will-change:opacity;transition:opacity .15s ease;box-shadow:inset 0 0 0 1px var(--ma-ring)}
+.ma-bgl{background:var(--ma-bg)}
+.ma-hl{background:var(--ma-hv);opacity:0}
+.ma-ghost .ma-bgl{background:transparent;box-shadow:none}
+.ma-ghost .ma-hl{box-shadow:none}
+.ma-btn:hover>.ma-hl,.ma-btn[data-hot]>.ma-hl{opacity:1}
+.ma-btn:hover>.ma-bgl,.ma-btn[data-hot]>.ma-bgl{opacity:0}
 .ma-arrow{display:inline-block;transform:translateY(-4px)}
 .ma-custom{font-size:13px;white-space:nowrap}
 .ma-custom svg{display:block;margin:auto}
@@ -2744,7 +2753,7 @@ const CSS = `
 .ma-sc-icon svg{width:20px;height:20px}
 @keyframes ma-breathe{0%,100%{box-shadow:inset 0 0 0 1px rgba(150,200,255,.35),0 0 0 0 rgba(110,170,255,0)}
   50%{box-shadow:inset 0 0 0 2px rgba(160,205,255,.95),0 0 14px 4px rgba(110,170,255,.75)}}
-.ma-btn.ma-breathe{animation:ma-breathe 1.6s ease-in-out infinite}
+.ma-btn.ma-breathe>.ma-bgl,.ma-btn.ma-empty{animation:ma-breathe 1.6s ease-in-out infinite;opacity:1}
 [data-passthru]>.ma-btn{pointer-events:auto;position:relative}
 /* An always-visible dock lets the mouse through to Steam except on its buttons, so with wider Button Gaps
    things behind the dock can be pointed at and clicked between them. With Button Gaps at 0 (data-bridge) each
@@ -3518,6 +3527,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
               else pressKeys(b.keys).catch(() => {});
             }}
           >
+            <span className="ma-bgl" />
+            <span className="ma-hl" />
             {customGlyph(b) ?? customLabel(b)}
           </button>
         ))}
@@ -4569,7 +4580,15 @@ function stopAtTop(el: HTMLElement | null, ms: number) {
   const scroller = sc ?? page;
   if (!scroller) return;
   const end = Date.now() + ms;
+  let stopped = false; // the user scrolling in the meantime wins
+  const stop = () => {
+    stopped = true;
+  };
+  const evs = ["wheel", "touchstart", "keydown"];
+  for (const ev of evs) scroller.addEventListener(ev, stop, { once: true, passive: true });
+  w.setTimeout(() => evs.forEach((ev) => scroller.removeEventListener(ev, stop)), ms + 50);
   const step = () => {
+    if (stopped) return;
     const r = el.getBoundingClientRect();
     const top = (scroller === page ? 0 : scroller.getBoundingClientRect().top) + 2 * r.height;
     const over = top - r.top; // how far the bar is above its stopping point
@@ -4827,8 +4846,22 @@ const Collapsible: FC<{
           }}
         >
           <div style={{ overflow: "hidden", minHeight: 0 }}>
-            <CollapseCtx.Provider value={() => setOpen(() => false)}>
-              {header ? <div style={{ paddingLeft: 8 }}>{children}</div> : withoutLastLine(children)}
+            {/* a "Collapse ..." button at the bottom shuts the group and brings its bar back down to near the
+                top of the panel if it is above that (off screen), like opening a group does */}
+            <CollapseCtx.Provider
+              value={() => {
+                setOpen(() => false);
+                stopAtTop(rowRef.current ?? barRef.current, 600);
+              }}
+            >
+              {header ? (
+                <div style={{ paddingLeft: 8 }}>{children}</div>
+              ) : nested ? (
+                // a little room after an open inner group's last row, so the next group's bar reads as a new group
+                <div style={{ paddingBottom: 12 }}>{withoutLastLine(children)}</div>
+              ) : (
+                withoutLastLine(children)
+              )}
             </CollapseCtx.Provider>
           </div>
         </div>
@@ -5047,7 +5080,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     <PanelSectionRow>
                       <ToggleField
                         label="Button Shape Only on Hover"
-                        description="Blends in with the bar until you point at it (Just like official Steam buttons on the taskbar)"
+                        description="Buttons are see-through until you hover over them (Just like the official Steam buttons on the taskbar)"
                         checked={s.dockGhost}
                         onChange={(v) => upd({ dockGhost: v })}
                       />

@@ -268,6 +268,16 @@ pixels again. The own layer costs nothing measurable (19f vs 19g on the benchmar
 pointer sweeping the dock 8.8 / 9.1 %; four docks idle 3.6 / 3.9 %, sweeping 12.8 / 12.2 %: noise), and hovering a dock
 neither creates nor removes layers (the layer count stays the same; only the dock's own small layer is redrawn).
 
+**Hovering redraws nothing (`.ma-bgl`, `.ma-hl`; 19j).** Even with whole pixels, the user still saw short lines
+in the button's colour flash at its edges as the hover highlight came and went, and they vanished whenever our
+tooltip appeared (which made the browser redraw that area fully). So it was the partial redraw of the button's new
+colour at a fractional scale. Since 19j a button has no colour of its own: its shape (`.ma-bgl`, with the faint
+ring) and its highlight (`.ma-hl`) are two layers under the icon/text (z-index -1 in a button that isolates), and
+pointing only cross-fades their opacity, which the compositor does without redrawing anything. Measured on the
+test page, 3 s sweeping across a dock: 74 paints and 162 raster tasks in 19i, 0 and 4 in 19j (t63). Pixel
+comparison at rest and hovered (plain, ghost, light tint, stroke, backdrop): within 4/255 of 19i. Ghost mode makes
+the shape layer clear; a breathing button animates its shape layer (the empty-dock placeholder keeps its own).
+
 **Tooltips (`useTip`, `TipBox`, `customTip`).** Dock buttons and the clock button show their names in a small box
 the overlay draws itself (after 0.5 s on the button; below or above a button in a row, whichever half of the screen
 it is in; beside a column, toward the middle; kept on screen; gone on leaving or clicking). Not the browser's
@@ -295,7 +305,9 @@ never goes higher than two of its own heights below the top of the scrolling are
 above it stays in view (`stopAtTop`; 19g kept it fixed in place instead, 19h went back to the natural movement at
 the user's request and stopped at the very top, 19i two bar heights down). Dock sections work the same way since
 19i: only one dock section is open at a time (each dock's bar `closes` the others, which also shuts their groups),
-and the opened dock's bar stops the same way. Shutting any group also shuts
+and the opened dock's bar stops the same way. A group's own bottom "Collapse ..." button (19j) shuts it and runs the same stop, so a bar left
+above the screen comes back down to that spot; the user scrolling (wheel, touch, keys) during the 0.6 s stops it.
+An open inner dock group (Dock Location / Appearance / Custom Buttons) leaves 12 px after its last row. Shutting any group also shuts
 the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
 or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
 is not a group (`advancedShown`), so it stays as the user left it.

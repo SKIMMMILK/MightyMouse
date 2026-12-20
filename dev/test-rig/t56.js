@@ -20,7 +20,8 @@ const { chromium } = require("playwright");
   // the settings shown inside "Dock Appearance", in order (labels of toggles/sliders/dropdowns, and buttons)
   const appearance = () => p.evaluate(() => { const all = Array.from(document.querySelectorAll("#content [data-label], #content [data-opts], #content button")); const names = all.map((x) => x.tagName === "BUTTON" ? "[" + x.textContent.replace("▸", "").trim() + "]" : (x.getAttribute("data-label") || x.textContent)).filter((x) => x && x !== "[]"); const i = names.indexOf("[Dock Appearance]"); const j = names.indexOf("[Custom Buttons]"); return names.slice(i + 1, j); });
   const sent = () => p.evaluate(() => { const c = (window.__calls || []).filter((x) => x[0] === "set_settings").pop(); return c ? JSON.stringify(c[1][0]) : "-"; });
-  const btn = () => p.evaluate(() => { const x = document.querySelector('[data-ma-dock="0"] .ma-custom'); return getComputedStyle(x).backgroundColor; });
+  // (19j) the button's colour is drawn by its shape layer at rest and its highlight layer when hovered
+  const btn = () => p.evaluate(() => { const x = document.querySelector('[data-ma-dock="0"] .ma-custom'); const hov = x.matches(":hover") || x.hasAttribute("data-hot"); return getComputedStyle(x.querySelector(hov ? ".ma-hl" : ".ma-bgl")).backgroundColor; });
   const hoverBtn = async () => { const r = await p.evaluate(() => { const x = document.querySelector('[data-ma-dock="0"] .ma-custom').getBoundingClientRect(); return [x.left + x.width / 2, x.top + x.height / 2]; }); await p.mouse.move(r[0], r[1]); await p.waitForTimeout(250); const c = await btn(); await p.mouse.move(700, 100); await p.waitForTimeout(250); return c; };
 
   // section descriptions
