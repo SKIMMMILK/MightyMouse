@@ -290,9 +290,13 @@ outside the dock's container, whose transform would shift a fixed box.
 
 **Dock look options.** Backdrop (`dockBackdrop`, tint, transparency) draws a capsule behind the buttons; on an
 always-visible dock the position is offset by the capsule's padding + 1 px so the buttons do not move when it is
-switched on. Its shape is defined once for rows and columns alike (`CAP_PAD_ALONG`, `CAP_PAD_ACROSS`, `CAP_RADIUS`:
-padding at the dock's two ends and along its long sides, and corner rounding), so a row is exactly a column turned
-on its side; change the look there. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
+switched on. Its shape is defined once for rows and columns alike (`CAP_PAD_ALONG`, `CAP_PAD_ACROSS`: padding at the
+dock's two ends and along its long sides), so a row is exactly a column turned on its side; change the look there.
+One rounding rule for the whole dock (20a): `BTN_RADIUS` (6) rounds the buttons, and the backdrop's corners are
+the button radius plus the padding on each axis (`capRadius`: 14 / 11 px for a row, 11 / 14 for a column), so the
+space around an end button eases from the end padding to the side padding around the curve and never gets closer
+(t64: 5 to 8 px; the old fixed 18 px rounding came within 3.9 px). A future square or roundness option only has to
+change the one radius. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
 early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The transparency is
 stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus it), so the
 slider runs from see-through on the left to solid on the right. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to

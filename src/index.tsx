@@ -786,7 +786,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-19k";
+const BUILD = "2026-12-20a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2729,10 +2729,12 @@ function otherSteamWindows(main: Window): Window[] {
 // ---------- the dock: [‹] [···] [›] ----------
 
 // Styles for everything the overlay draws (dock, clock, row arrows, accessibility button).
+// dock buttons' corner rounding (see capRadius)
+const BTN_RADIUS = 6;
 const CSS = `
 [data-ma-root]{position:fixed;left:0;top:0;right:auto;bottom:auto;width:0;height:0;margin:0;padding:0;
   border:0;background:transparent;overflow:visible;color:inherit}
-.ma-btn{width:40px;height:var(--ma-h,34px);padding:0;border:none;border-radius:6px;color:#fff;
+.ma-btn{width:40px;height:var(--ma-h,34px);padding:0;border:none;border-radius:${BTN_RADIUS}px;color:#fff;
   font-size:20px;line-height:var(--ma-h,34px);cursor:pointer;background:none;position:relative;isolation:isolate}
 /* A button's shape and its hover highlight are two layers of their own under its icon or text (.ma-bgl,
    .ma-hl). Pointing at a button only cross-fades them (opacity), which the graphics card does by itself:
@@ -2805,7 +2807,11 @@ const GAP = 6;
 // the same shape (a row is a column turned on its side). Change the look here, for both.
 const CAP_PAD_ALONG = 8; // padding at the two ends of the dock
 const CAP_PAD_ACROSS = 5; // padding along its two long sides
-const CAP_RADIUS = 18; // corner rounding
+// One rounding rule for the whole dock: the buttons' corner radius, and the backdrop's corners follow it at the
+// backdrop's padding (radius + padding, separately across and along), so the space around an end button is the
+// same around its curve as along the straight sides. A future "square" or roundness slider only changes
+// BTN_RADIUS (kept above CSS, which uses it).
+const capRadius = (padX: number, padY: number) => `${BTN_RADIUS + padX}px / ${BTN_RADIUS + padY}px`;
 const EDGE_GAP = 4;
 
 // Where the dock's hover zone sits, from the corner/offset settings and the window size.
@@ -3412,12 +3418,12 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
         // width is rounded to whole CSS pixels (1.46 screen pixels at a 1.46 scale) and pushed the buttons
         // half a screen pixel off
         boxShadow: `inset 0 0 0 ${line}px rgba(255,255,255,${(0.14 * bdA).toFixed(3)}), 0 4px 14px rgba(0,0,0,${(0.45 * bdA).toFixed(3)})`,
-        borderRadius: CAP_RADIUS, // the same for a row and a column
       }
     : {};
   // capsule padding above / below the buttons, and at the sides (along / across the dock, see CAP_PAD_ALONG)
   const padTop = px(vertical ? CAP_PAD_ALONG : CAP_PAD_ACROSS);
   const padSide = px(vertical ? CAP_PAD_ACROSS : CAP_PAD_ALONG);
+  if (s.dockBackdrop) backdrop.borderRadius = capRadius(padSide, padTop); // follows the buttons' rounding
 
   if (!hover) {
     // with a backdrop the buttons stay exactly where they were: the capsule grows out around them
