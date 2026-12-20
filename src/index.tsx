@@ -2158,7 +2158,11 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     // Every other row on screen gets the same arrows the hovered row gets (same size and position
     // rules, see arrowPlacement), kept up to date by the 300 ms timer and by scrolling. The hovered
     // row itself is still handled by measure() below, exactly as without this setting.
-    type ExtraState = { top: number; bottom: number; art: [number, number] | null; artAt: number; left: number; view: View | null };
+    type ExtraState = { top: number; bottom: number; art: [number, number] | null; artAt: number; left: number; view: View | null; checkedAt?: number };
+    // D3: a row that has not moved, scrolled or been scrolled past is fully re-checked (is it covered, where its
+    // arrows go) only about once a second instead of every 0.3 s; in between its arrows just stay. The price:
+    // a menu sliding over such a row can take up to a second to hide its arrows.
+    const RECHECK_STILL_MS = 900;
     const extraState = new Map<HTMLElement, ExtraState>();
     let rowList: HTMLElement[] = [];
     let lastRowScan = 0;
@@ -2197,6 +2201,19 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       const out: { el: HTMLElement; v: View }[] = [];
       for (const el of rowList) {
         if (el === tRef.current) continue;
+        const still = extraState.get(el);
+        if (still?.view && still.checkedAt && now - still.checkedAt < RECHECK_STILL_MS && !vscroll && el.isConnected) {
+          const q = el.getBoundingClientRect();
+          const quiet =
+            Math.abs(q.top - still.top) <= DEADBAND &&
+            Math.abs(q.bottom - still.bottom) <= DEADBAND &&
+            Math.abs(el.scrollLeft - still.left) <= 0.5 &&
+            !(rowActivity.el === el && now < rowActivity.until);
+          if (quiet) {
+            if (still.view.l || still.view.r) out.push({ el, v: still.view });
+            continue;
+          }
+        }
         if (!el.isConnected || !isShown(doc, el)) {
           extraState.delete(el);
           continue;
@@ -2246,6 +2263,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
           };
         }
         st.view = v;
+        st.checkedAt = now;
         if (v.l || v.r) out.push({ el, v });
       }
       const key = JSON.stringify(out.map((o) => [rowKey(o.el), o.v]));
