@@ -7,7 +7,7 @@ const run = async (init, steps) => {
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__mount(); const c = document.getElementById("content"); c.style.top = "0px"; c.style.width = "320px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click() /* 20h: one main section open at a time */); await p.waitForTimeout(450);
   const api = {
     add: async (item, sub) => {
       await p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button.bi")).filter((x) => x.textContent.trim() === "Add Another Dock"); b[b.length - 1].click(); });

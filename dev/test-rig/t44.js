@@ -18,8 +18,9 @@ const { chromium } = require("playwright");
   }, t);
   const click = (sel) => p.evaluate((sel) => document.querySelector(sel).click(), sel);
   const clickBar = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button.bi")).find((x) => x.textContent.replace("▸", "").trim() === t).click(), t);
-  await click('#content .dlg[aria-label="Show Mouse Navigation"]'); await click('#content .dlg[aria-label="Show In-Game Steam Menu"]'); await click('#content .dlg[aria-label="Show Dock"]'); await p.waitForTimeout(500);
-  for (const t of ["Arrow Appearance and Customization", "Chord Customization", "Dock 2"]) {
+  // (20h) one main section open at a time, and no Chord Customization group any more
+  for (const [sec, t] of [["Mouse Navigation", "Arrow Appearance and Customization"], ["Dock", "Dock 2"]]) {
+    await click(`#content .dlg[aria-label="Show ${sec}"]`); await p.waitForTimeout(500);
     const shut = await lineAfter(t); await clickBar(t); await p.waitForTimeout(500); const open = await lineAfter(t);
     console.log(`${t}: line ${shut}px under the bar when shut, ${open}px below the bar when open (after its contents)`);
   }

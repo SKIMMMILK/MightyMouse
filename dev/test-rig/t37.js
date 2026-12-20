@@ -13,7 +13,7 @@ const { chromium } = require("playwright");
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__mount(); const c = document.getElementById("content"); c.style.top = "0px"; c.style.width = "320px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click() /* 20h: one main section open at a time */); await p.waitForTimeout(450);
   const dock0 = await p.evaluate(() => { const d = document.querySelector('[data-ma-dock="0"]'); return d && { t: d.style.transform, o: d.style.transformOrigin, n: d.querySelectorAll("button").length }; });
   console.log("main dock style:", JSON.stringify(dock0));
   const t1 = await p.evaluate(() => document.querySelector("#content").textContent);

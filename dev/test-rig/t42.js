@@ -8,7 +8,7 @@ const run = async (settings, steps) => {
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__mount(); const c = document.getElementById("content"); c.style.top = "0px"; c.style.width = "320px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click() /* 20h: one main section open at a time */); await p.waitForTimeout(450);
   const look = () => p.evaluate(() => {
     const sec = Array.from(document.querySelectorAll("#content .pst")).find((t) => t.textContent === "Dock").closest(".ps");
     const labels = Array.from(sec.querySelectorAll("[data-label], button.bi, button.dlg")).map((e) => e.getAttribute("data-label") || e.textContent.trim()).filter((t) => t && !/^$/.test(t));

@@ -7,10 +7,11 @@ const { chromium } = require("playwright");
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => { const c = document.getElementById("content"); c.style.top = "0px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
   const sep = (t) => p.evaluate((t) => { const el = Array.from(document.querySelectorAll("#content button.bi")).find((x) => x.textContent.replace("▸", "").trim() === t); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && "bottomSeparator" in f.memoizedProps)) f = f.return; return f ? f.memoizedProps.bottomSeparator : "?"; }, t);
   const click = (t) => p.evaluate((t) => Array.from(document.querySelectorAll("#content button.bi")).find((x) => x.textContent.replace("▸", "").trim() === t).click(), t);
-  for (const t of ["Arrow Appearance and Customization", "Chord Customization", "Main Dock", "Dock 2"]) {
+  // (20h) one main section open at a time; Chord Customization is gone
+  for (const [sec, t] of [["Mouse Navigation", "Arrow Appearance and Customization"], ["Dock", "Main Dock"], ["Dock", "Dock 2"]]) {
+    if (await p.evaluate((sec) => !!document.querySelector(`#content .dlg[aria-label="Show ${sec}"]`), sec)) { await p.evaluate((sec) => document.querySelector(`#content .dlg[aria-label="Show ${sec}"]`).click(), sec); await p.waitForTimeout(450); }
     const shut = await sep(t); await click(t); await p.waitForTimeout(300); const open = await sep(t);
     console.log(`${t}: shut=${shut} open=${open}`);
   }

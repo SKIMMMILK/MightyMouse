@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   await p.goto("file://" + __dirname + "/page.html"); await p.waitForTimeout(300);
   await p.evaluate(() => { const c = document.getElementById("content"); c.style.top = "0px"; c.style.width = "400px"; window.__root = window.__R.createRoot(c); window.__root.render(window.__plugin.content); });
   await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click() /* 20h: one main section open at a time */); await p.waitForTimeout(450); await p.evaluate(() => window.__openBar("Main Dock")); await p.waitForTimeout(450); // (19d) every dock has its own bar
   const click = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button")).filter((x) => x.textContent.replace(/[▸]/g, "").trim() === t); b[b.length - 1].click(); }, t);
     const bars = await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).filter((x) => /^▸(Dock Location|Dock Appearance|Custom Buttons)$/.test(x.textContent.trim())).map((x) => {
     const r = x.getBoundingClientRect(); const box = x.parentElement.getBoundingClientRect();

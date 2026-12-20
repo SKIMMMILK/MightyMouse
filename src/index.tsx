@@ -461,6 +461,7 @@ type Settings = {
   docksAll: boolean; // the Dock section's switch: off hides every dock and its settings
   docks: DockCfg[]; // every dock (at most MAX_DOCKS), in the panel's order; see "docks" below
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
+  clockHover: boolean; // the clock shortcut lights up when hovered, like Steam's other top-bar buttons
   navAll: boolean; // Mouse Navigation's section switch: off turns off its arrows and middle-drag (both keep their own settings)
   autoOskWeb: boolean; // the click-a-text-field keyboard also works in Steam's web browser
   autoOsk: boolean; // clicking a text field with the mouse opens the on-screen keyboard
@@ -514,6 +515,7 @@ const DEFAULTS: Settings = {
   docks: [MAIN_DOCK], // until the backend answers; a fresh install gets the same from main.py
   middleDrag: true,
   navAll: true,
+  clockHover: true,
   autoOskWeb: true,
   arrowShade: "dark",
   arrowIntensity: 60,
@@ -842,7 +844,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20g";
+const BUILD = "2026-12-20h";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2885,6 +2887,7 @@ const CSS = `
 .ma-clock{border:none;padding:0;background:transparent;cursor:pointer;
   transition:background .15s ease}
 .ma-clock:hover{background:rgba(255,255,255,.28)}
+.ma-clock[data-nohover]:hover{background:transparent}
 .ma-ra{position:fixed;display:flex;padding:0;border:none;background:transparent;cursor:pointer;
   transition:opacity .25s ease}
 .ma-ra-l{justify-content:flex-end}
@@ -3825,6 +3828,7 @@ const ClockButton: FC<{ doc: Document }> = ({ doc }) => {
       <button
         data-ma="1"
         className="ma-clock"
+        data-nohover={s.clockHover ? undefined : ""}
         {...tip.bind("Quick Access Menu", "below")}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
@@ -4821,7 +4825,7 @@ const Collapsible: FC<{
       else openGroups.delete(key);
       if (n && !o && closes?.length) {
         window.setTimeout(() => {
-          stopAtTop(rowRef.current, 600); // the siblings close (0.3 s): the panel moves up, this bar stops near the top
+          stopAtTop(rowRef.current ?? barRef.current, 600); // the siblings close (0.3 s): the panel moves up, this bar stops near the top
           collapseAll((k) => closes.includes(k));
         }, 0);
       }
@@ -4897,16 +4901,14 @@ const Collapsible: FC<{
     <>
       {master && (
         <Focusable style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <div className={SECTION_TITLE_CLASS} style={{ flex: 1, minWidth: 0 }}>
-            {title}
-          </div>
+          <SectionTitle text={title} />
           <SectionSwitch on={master.on} set={master.set} title={title} />
         </Focusable>
       )}
       {description && (
         // always shown, open or shut; close under the title, like a subtitle, then the usual gap down to the
         // bar (with the bar's own 6 px padding), which the space after a shut section's line copies (tighten)
-        <div data-ma-desc="" style={{ fontSize: 12, lineHeight: "16px", color: "#8b929a", paddingTop: 0, paddingBottom: 5 }}>
+        <div data-ma-desc="" style={{ fontSize: 12, lineHeight: "16px", color: "#8b929a", paddingTop: master ? 4 : 0, paddingBottom: 5 }}>
           <span data-ma-desc-text="">{description}</span>
         </div>
       )}
@@ -5016,7 +5018,7 @@ const Collapsible: FC<{
           </div>
         </div>
       )}
-      {endLine && (
+      {endLine && (!header || (mounted && barShown)) && (
         <div
           style={{
             height: 1,
@@ -5032,6 +5034,35 @@ const Collapsible: FC<{
   );
 };
 
+// The main sections: opening one shuts the others.
+const SECTION_IDS = ["sec:Clock", "sec:Enhanced UI Navigation", "sec:In-Game Steam Menu", "sec:On-Screen Keyboard", "sec:Dock"];
+// A main section's title, drawn by the section itself (to have its switch beside it). Steam's title class alone
+// does not give the look outside Steam's own section, so the look of Steam's real section title (the Help
+// section's) is copied: size, weight, capitals, colour; bold white capitals if there is none to copy.
+const SectionTitle: FC<{ text: string }> = ({ text }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const w = el?.ownerDocument.defaultView;
+    if (!el || !w || !SECTION_TITLE_CLASS) return;
+    const real = Array.from(el.ownerDocument.getElementsByClassName(SECTION_TITLE_CLASS)).find((e) => !e.hasAttribute("data-ma-title"));
+    if (!real) return;
+    const cs = w.getComputedStyle(real);
+    for (const k of ["fontSize", "fontWeight", "fontFamily", "letterSpacing", "textTransform", "color", "lineHeight"] as const) {
+      if (cs[k]) el.style[k] = cs[k];
+    }
+  });
+  return (
+    <div
+      ref={ref}
+      data-ma-title=""
+      className={SECTION_TITLE_CLASS}
+      style={{ flex: 1, minWidth: 0, fontWeight: 700, textTransform: "uppercase", color: "#fff" }}
+    >
+      {text}
+    </div>
+  );
+};
 // A top-level section's on/off switch (Steam's own switch, as in its settings; a plain On / Off button if this
 // Steam / Decky version does not offer it).
 const SECTION_TITLE_CLASS = ((staticClasses as unknown as Record<string, string>).PanelSectionTitle ?? "") as string;
@@ -5551,14 +5582,24 @@ const Content: FC = () => {
       <div ref={qamAnchor} style={{ display: "none" }} />
 
       <PanelSection>
-        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
+        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header endLine
           master={{ on: s.clockButton, set: (v) => update({ clockButton: v }) }}
+          closes={SECTION_IDS.filter((k) => k !== "sec:Clock")}
           description="Clicking the clock (↑above this menu↑) on Steam opens the right side Quick Access Menu">
+        <PanelSectionRow>
+          <ToggleField
+            label="Light Up on Hover"
+            description="Hovering Clock Shortcut makes it light up like other buttons (Disable if your CSS setup makes this appear wrong)"
+            checked={s.clockHover}
+            onChange={(v) => update({ clockHover: v })}
+          />
+        </PanelSectionRow>
       </Collapsible>
       </PanelSection>
 
       <PanelSection>
         <Collapsible title="Mouse Navigation" id="sec:Enhanced UI Navigation" header
+          closes={SECTION_IDS.filter((k) => k !== "sec:Enhanced UI Navigation")}
           master={{ on: s.navAll, set: (v) => update({ navAll: v }) }}
           description="Options to scroll Steam menus left and right with on screen arrows or by dragging and swiping with middle mouse click">
         <PanelSectionRow>
@@ -5665,39 +5706,39 @@ const Content: FC = () => {
       </PanelSection>
 
       <PanelSection>
-        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
+        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header endLine
+          closes={SECTION_IDS.filter((k) => k !== "sec:In-Game Steam Menu")}
           master={{ on: s.chordEnabled, set: (v) => update({ chordEnabled: v }) }}
           description="Pressing and holding mouse key combos while in game brings up the Steam Menu">
-        <Collapsible title="Chord Customization" id="chord-custom" endLine>
-          <ChordRow
-            label="Left + Right + Wheel Click"
-            action={s.chordLmrAction}
-            keys={s.chordLmrKeys}
-            onChange={(a, k) => update({ chordLmrAction: a, chordLmrKeys: k })}
+        <ChordRow
+          label="Left + Right + Wheel Click"
+          action={s.chordLmrAction}
+          keys={s.chordLmrKeys}
+          onChange={(a, k) => update({ chordLmrAction: a, chordLmrKeys: k })}
+        />
+        <ChordRow
+          label="Back + Forward Side Buttons"
+          action={s.chordSideAction}
+          keys={s.chordSideKeys}
+          onChange={(a, k) => update({ chordSideAction: a, chordSideKeys: k })}
+        />
+        <PanelSectionRow>
+          <SliderField
+            label="Chord Hold Time (ms)"
+            value={s.holdMs}
+            min={200}
+            max={1500}
+            step={100}
+            showValue
+            onChange={(v) => update({ holdMs: v })}
           />
-          <ChordRow
-            label="Back + Forward Side Buttons"
-            action={s.chordSideAction}
-            keys={s.chordSideKeys}
-            onChange={(a, k) => update({ chordSideAction: a, chordSideKeys: k })}
-          />
-          <PanelSectionRow>
-            <SliderField
-              label="Chord Hold Time (ms)"
-              value={s.holdMs}
-              min={200}
-              max={1500}
-              step={100}
-              showValue
-              onChange={(v) => update({ holdMs: v })}
-            />
-          </PanelSectionRow>
-        </Collapsible>
+        </PanelSectionRow>
       </Collapsible>
       </PanelSection>
 
       <PanelSection>
-        <Collapsible title="Auto On-Screen Keyboard" id="sec:On-Screen Keyboard" header
+        <Collapsible title="Auto On-Screen Keyboard" id="sec:On-Screen Keyboard" header endLine
+          closes={SECTION_IDS.filter((k) => k !== "sec:On-Screen Keyboard")}
           master={{ on: s.autoOsk, set: (v) => update({ autoOsk: v }) }}
           description="Clicking a fillable text box will bring up the On-Screen Keyboard">
         <PanelSectionRow>
@@ -5713,6 +5754,7 @@ const Content: FC = () => {
 
       <PanelSection>
         <Collapsible title="Dock" id="sec:Dock" header
+          closes={SECTION_IDS.filter((k) => k !== "sec:Dock")}
           master={{ on: s.docksAll, set: (v) => update({ docksAll: v }) }}
           description="Customizable on screen panels & buttons that send commands & keys to Steam. Media controls, brightness & volume, menu shortcuts, even keyboard inputs">
         {/* Every dock alike: each dock's own collapsible bar, then "Add a Dock" (the section's switch is the

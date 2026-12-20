@@ -13,7 +13,7 @@ const { chromium } = require("playwright");
   console.log("scroll buttons:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll('[data-ma-dock="0"] .ma-btn')).slice(0, 2).map((bt) => { const s = bt.querySelector("svg"); if (!s) return `text "${bt.textContent}"`; const q = bt.getBoundingClientRect(); const r = s.querySelector("path:last-child").getBoundingClientRect(); return `${bt.getAttribute("aria-label")}: symbol ${r.width.toFixed(1)}x${r.height.toFixed(1)}, centre off by x ${(r.left + r.width / 2 - q.left - q.width / 2).toFixed(1)} y ${(r.top + r.height / 2 - q.top - q.height / 2).toFixed(1)}`; }))));
   const clickBtn = (t) => p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button.bi")).filter((x) => x.textContent.trim() === t); b[b.length - 1].click(); }, t);
   const pickMenu = (name) => p.evaluate((name) => Array.from(document.querySelectorAll("#ctxmenu .ctx-item")).find((x) => x.textContent === name).click(), name);
-  await p.evaluate(() => document.querySelectorAll('#content .dlg[aria-label^="Show "]').forEach((b) => b.click())); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click() /* 20h: one main section open at a time */); await p.waitForTimeout(450);
   await clickBtn("Add Another Dock"); await p.waitForTimeout(300);
   console.log("templates:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#ctxmenu .ctx-item")).map((x) => x.textContent))));
   await pickMenu("Default Dock"); await p.waitForTimeout(250); await pickMenu("Bottom Left"); await p.waitForTimeout(400);

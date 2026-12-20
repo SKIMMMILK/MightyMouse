@@ -364,10 +364,16 @@ choosing roll-out again on a dock that already rolls out keeps the user's direct
 section-title class, `SECTION_TITLE_CLASS`; the `PanelSection` has no title of its own) with an on/off switch at
 the right (Decky's `Toggle`, or a plain On / Off button if missing). Off: the title, switch and description stay;
 the bar and everything inside are not drawn, and every setting inside keeps its value. The switches are the
-sections' old master settings, whose rows went: QAM Clock Shortcut `clockButton` (nothing else inside, so it has
-no bar), In-Game Steam Menu `chordEnabled`, Auto On-Screen Keyboard `autoOsk` (Web Pages stays inside), Dock
+sections' old master settings, whose rows went: QAM Clock Shortcut `clockButton`, In-Game Steam Menu `chordEnabled`, Auto On-Screen Keyboard `autoOsk` (Web Pages stays inside), Dock
 `docksAll` (was "Turn on Docks"). Mouse Navigation has two features, so it got its own `navAll`, which turns off
 both the row arrows and middle-drag (`s.navAll && s.arrows`, `s.navAll && s.middleDrag`) without touching them.
+20h: the title copies the look of Steam's real section title (the Help section's) at runtime (`SectionTitle`:
+size, weight, capitals, white), because Steam's title class alone did not style it outside Steam's own section; the
+description sits 4 px lower under the switch. Only one main section is open at a time (`SECTION_IDS`, `closes`;
+the opened bar stops near the top like the dock groups). QAM Clock Shortcut has a bar again, holding "Light Up on
+Hover" (`clockHover`: off removes the clock shortcut's hover highlight, for CSS themes where it looks wrong).
+In-Game Steam Menu lists its chord rows directly (no "Chord Customization" group). The sections whose last row is
+a plain setting (Clock, Steam Menu, Keyboard) end with their own divider line when open (`endLine` on a header).
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
 text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the

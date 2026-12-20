@@ -18,6 +18,18 @@ const { chromium } = require("playwright");
   console.log("saved:", await saved(), "| docks on screen:", await p.evaluate(() => document.querySelectorAll("[data-ma-dock]").length));
   await flip("Mouse Navigation"); await p.waitForTimeout(450);
   console.log("Mouse Navigation back on:", JSON.stringify(await sec("Mouse Navigation")), "| arrows and drag settings untouched:", !/"arrows"|"middleDrag"/.test(await saved()));
+  // 20h: one main section open at a time; clock hover setting; title look copied from Steam's (Help) title
+  const openSecs = () => p.evaluate(() => Array.from(document.querySelectorAll('#content .dlg[aria-label^="Hide "]')).map((b) => b.getAttribute("aria-label").slice(5)));
+  for (const t of ["Auto On-Screen Keyboard", "In-Game Steam Menu", "Dock", "QAM Clock Shortcut"]) { await flip(t); await p.waitForTimeout(200); }
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show QAM Clock Shortcut"]').click()); await p.waitForTimeout(450);
+  console.log("open sections after opening Dock, then QAM Clock Shortcut:", JSON.stringify(await openSecs()));
+  console.log("clock section rows:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label]")).map((x) => x.getAttribute("data-label")).filter((x) => /Hover/.test(x)))));
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show In-Game Steam Menu"]').click()); await p.waitForTimeout(450);
+  console.log("In-Game Steam Menu rows (no Chord Customization bar):", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content button.bi")).map((x) => x.getAttribute("data-label") || x.textContent.trim()).filter((x) => /Chord|Click|Side|Hold/.test(x)))));
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Auto On-Screen Keyboard"]').click()); await p.waitForTimeout(450);
+  console.log("line after Open in Web Pages Too:", await p.evaluate(() => { const s = Array.from(document.querySelectorAll("#content .pst")).find((x) => x.textContent === "Auto On-Screen Keyboard").closest(".ps"); return Array.from(s.querySelectorAll("div")).some((d) => d.style.height === "1px"); }));
+  console.log("title look:", await p.evaluate(() => { const t = document.querySelector("#content [data-ma-title]"); const c = getComputedStyle(t); return `${c.fontWeight} ${c.textTransform} ${c.color} ${c.fontSize}`; }), "| Help title:", await p.evaluate(() => { const t = Array.from(document.querySelectorAll("#content .pst")).find((x) => !x.hasAttribute("data-ma-title")); const c = getComputedStyle(t); return `${c.fontWeight} ${c.textTransform} ${c.color} ${c.fontSize}`; }));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();
 })();
