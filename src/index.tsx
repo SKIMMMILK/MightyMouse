@@ -214,7 +214,7 @@ function scanSteamIcons(main: Window) {
   if (found) iconListeners.forEach((f) => f());
 }
 // The icon for a shortcut: Steam's own if it was found, else the standard one.
-const DOCK_FN_GLYPHS: Record<string, string> = { "scroll-left": "‹", "scroll-right": "›", qam: "···", osk: "⌨" };
+const DOCK_FN_GLYPHS: Record<string, string> = { qam: "···", osk: "⌨" };
 // Re-draws the calling component when more of Steam's icons have been found (see scanSteamIcons).
 function useSteamIcons() {
   const [, tick] = useState(0);
@@ -241,10 +241,11 @@ const ShortcutIcon: FC<{ id: string }> = ({ id }) => {
   useSteamIcons();
   if (id === "q-mm") return <MightyIcon size={17} />;
   if (id === "audio-out") return AUDIO_CYCLE_GLYPH;
-  if (DOCK_FN_GLYPHS[id]) {
-    const g = DOCK_FN_GLYPHS[id];
-    return <span className={g.length === 1 && g !== "⌨" ? "ma-arrow" : undefined} style={{ fontSize: 20 }}>{g}</span>;
-  }
+  // the row-scroll chevrons are drawn (centred, as tall as the media symbols) instead of the ‹ › text
+  // characters, which sat high in the button and looked small
+  if (id === "scroll-left") return glyph(<path d="M16 4l-8 8 8 8" strokeWidth={2.4} />);
+  if (id === "scroll-right") return glyph(<path d="M8 4l8 8-8 8" strokeWidth={2.4} />);
+  if (DOCK_FN_GLYPHS[id]) return <span style={{ fontSize: 20 }}>{DOCK_FN_GLYPHS[id]}</span>;
   const svg = steamIcons.get(id);
   if (svg) return <span className="ma-sc-icon" dangerouslySetInnerHTML={{ __html: svg }} />;
   const F = FALLBACK_ICONS[id];
@@ -593,9 +594,24 @@ function copyDock(index: number) {
 // Ready-made docks offered by "Add another Dock". The template's name becomes the dock's name; its
 // buttons are ordinary custom buttons that can be moved, changed or removed like any other.
 // A button is a shortcut id (see SHORTCUTS) or a list of keys (see PRESETS).
-type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[] };
+// look: other dock settings the template sets (anything not given keeps the new-dock defaults).
+type DockTemplate = { title: string; name: string; note: string; buttons: (string | string[])[]; look?: Partial<DockCfg> };
+// "Default Dock" is the dock a fresh install starts with, taken from MAIN_DOCK itself, so any later change to
+// the first-launch dock (its look or its buttons) changes this template too. Only its place comes from the
+// Location step, as for every template.
+const DEFAULT_DOCK_TEMPLATE: DockTemplate = (() => {
+  const { id: _id, dockName, dockAnchor: _a, dockX: _x, dockY: _y, customButtons, ...look } = MAIN_DOCK;
+  return {
+    title: "Default Dock",
+    name: dockName,
+    note: "The dock Mighty Mouse starts with",
+    buttons: customButtons.map((b) => b.action ?? b.keys),
+    look,
+  };
+})();
 const DOCK_TEMPLATES: DockTemplate[] = [
   { title: "Custom (Make your Own)", name: "", note: "Starts empty", buttons: [] },
+  DEFAULT_DOCK_TEMPLATE,
   {
     title: "Media Control", name: "Media Control", note: "Previous Track, Play / Pause, Next Track",
     buttons: [["PREVIOUSSONG"], ["PLAYPAUSE"], ["NEXTSONG"]],
@@ -678,8 +694,11 @@ function showTemplateMenu(target?: EventTarget): boolean {
 // Adds a dock made from a template in a corner, with its settings opened straight away.
 function addDock(t: DockTemplate, corner: Anchor) {
   if (current.docks.length >= MAX_DOCKS) return;
-  const d = newDock(corner);
-  d.dockName = t.name;
+  const d = { ...newDock(corner), ...t.look };
+  if (t.look?.dockMode === "hover") d.rollDir = corner.startsWith("top") ? "down" : "up";
+  // a second "Main Dock" would be confusing: the Default Dock template's dock is called Default Dock then
+  const taken = current.docks.some((x, i) => dockLabel(x, i) === t.name);
+  d.dockName = t === DEFAULT_DOCK_TEMPLATE && taken ? "Default Dock" : t.name;
   d.customButtons = t.buttons.map((x) => ({
     id: Math.random().toString(36).slice(2, 10),
     label: "",
@@ -786,7 +805,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20a";
+const BUILD = "2026-12-20b";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2747,7 +2766,6 @@ const CSS = `
 .ma-ghost .ma-bgl{background:transparent}
 .ma-btn:hover>.ma-hl,.ma-btn[data-hot]>.ma-hl{opacity:1}
 .ma-btn:hover>.ma-bgl,.ma-btn[data-hot]>.ma-bgl{opacity:0}
-.ma-arrow{display:inline-block;transform:translateY(-4px)}
 .ma-custom{font-size:13px;white-space:nowrap}
 .ma-custom svg{display:block;margin:auto}
 .ma-sc-icon{display:block;width:20px;height:20px;margin:auto}

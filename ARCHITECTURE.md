@@ -279,6 +279,18 @@ comparison at rest and hovered (plain, ghost, light tint, stroke, backdrop): wit
 the shape layer clear; a breathing button animates its shape layer (the empty-dock placeholder keeps its own). Since 19k buttons have no built-in faint outline (the old 1 px ring on dark tints): an outline only
 comes from the Stroke toggle.
 
+**Dock symbols (20b).** The row-scroll buttons draw their chevrons (`glyph`, centred, 6 x 12 px like the media
+symbols' height) instead of the ‹ › text characters, which a CSS nudge had lifted 4 px and which looked small.
+Measured in the test browser (drawn ink, 40 px buttons): media symbols 11-14 px wide and 10-12 tall; brightness
+21 x 13.5 in a 46 px button (the only button not 40 wide); ··· 15.5 x 2; ⌨ (a font character) 26.5 x 14.5; Audio
+Output 21.5 x 23; the Mighty Mouse icon 14.5 x 20.5 and 2.5 px right / 3 px high of centre. Steam's own icons
+(Home, Library, Store...) are Steam's drawings on the device, so the test browser cannot measure them.
+
+**Default Dock template (20b).** `DEFAULT_DOCK_TEMPLATE` is built from `MAIN_DOCK` (its look and buttons; the
+template's optional `look` carries any setting besides buttons), so changing the first-launch dock changes the
+template. Its place comes from Location like any template; its name is "Main Dock" unless a dock already has that
+name, then "Default Dock".
+
 **Tooltips (`useTip`, `TipBox`, `customTip`).** Dock buttons and the clock button show their names in a small box
 the overlay draws itself (after 0.5 s on the button; below or above a button in a row, whichever half of the screen
 it is in; beside a column, toward the middle; kept on screen; gone on leaving or clicking). Not the browser's
@@ -437,7 +449,8 @@ Larger changes not made, for discussion (each is safe to leave as it is):
    their own hand-written "value + list of listeners" (six copies of the same pattern).
 5. **Magnifier button.** It does nothing (Steam switches the magnifier outside anything a plugin can reach). It is
    offered in the button list and in the Accessibility template; hiding it until a way is found would avoid a
-   button that silently does nothing.
+   button that silently does nothing. (20b: the user chose to keep it; their memory is that it works in Game
+   Mode, which the code does not explain: `toggleMagnifier` only logs. To be checked on the device.)
 6. **Split the two big components.** `Dock` (~500 lines) and `HoverArrows` (~600 lines) are each one function with
    many effects; splitting them into named hooks would make each part easier to find and change.
 7. **Before release:** delete the test-build upgrades once the developer's device has run this build (see Settings).

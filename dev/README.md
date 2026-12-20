@@ -114,6 +114,7 @@ Older tests are named by number only; the label in brackets is the build round t
 | t62 | [19h] tooltips drawn by the overlay (no `title` attributes; names such as "On-Screen Keyboard"; shown after 0.5 s, placed below / above / beside, gone on leaving or clicking; clock too); "Hide Advanced Appearance Settings" between up arrows; shutting a dock section (bar, its Collapse button, Collapse All Dock Sections) shuts its groups, Advanced Appearance Settings stay as chosen; [19i] one dock section open at a time |
 | t63 | [19j] sweeping across a dock causes no paints (shape and highlight layers only fade); ghost and hover colours; room after an open inner group; a bottom "Collapse ..." button brings its group's bar back on screen near the top; [19k] no outline without Stroke; Hide Advanced Appearance Settings puts Dock Appearance's bar near the top |
 | t64 | [20a] the backdrop's corners follow the buttons' rounding: the gap around an end button's corner stays between the side and end padding (row and column) |
+| t65 | [20b] row-scroll chevrons drawn and centred; the Default Dock template makes a dock like a fresh install's (named Default Dock when a Main Dock exists) |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)
