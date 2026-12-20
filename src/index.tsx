@@ -2115,6 +2115,190 @@ const FadeArrow: FC<{
 // Flow: mouse move -> find the row under the pointer (findAt) -> adopt it -> measure() places the arrows.
 // Many details exist to prevent flicker: DEADBAND (ignore a hovered tile lifting), keeping the previous
 // position mid-animation, END_HIDE_MS (fade at row ends) and the grace period after clicks/drags.
+// ---------- the row arrows' behaviour, in named parts (D6) ----------
+// HoverArrows (below) is one long effect that follows the pointer; these two parts have their own state
+// and are made once per run of it.
+type ArrowRefs = {
+  ref: { readonly current: HTMLDivElement | null };
+  tRef: { current: HTMLElement | null };
+  suppressUntil: { current: number };
+  lastVScroll: { current: number };
+  rowV: { current: { top: number; bottom: number; art: [number, number] | null; artAt: number } | null };
+  lastView: { current: View | null };
+};
+// "Arrows on All Rows Always Visible": update() redraws the other rows' arrows (setExtras), handOver() keeps the
+// arrows of the row the pointer leaves, state holds what is known about each row.
+function createAllRows(doc: Document, win: Window, k: ArrowRefs, setExtras: (x: { el: HTMLElement; v: View }[]) => void) {
+  const { ref, tRef, suppressUntil, lastVScroll, rowV, lastView } = k;
+  // ---- "Arrows on All Rows Always Visible" ----
+  // Every other row on screen gets the same arrows the hovered row gets (same size and position
+  // rules, see arrowPlacement), kept up to date by the 300 ms timer and by scrolling. The hovered
+  // row itself is still handled by measure() below, exactly as without this setting.
+  type ExtraState = { top: number; bottom: number; art: [number, number] | null; artAt: number; left: number; view: View | null; checkedAt?: number };
+  // D3: a row that has not moved, scrolled or been scrolled past is fully re-checked (is it covered, where its
+  // arrows go) only about once a second instead of every 0.3 s; in between its arrows just stay. The price:
+  // a menu sliding over such a row can take up to a second to hide its arrows.
+  const RECHECK_STILL_MS = 900;
+  const extraState = new Map<HTMLElement, ExtraState>();
+  let rowList: HTMLElement[] = [];
+  let lastRowScan = 0;
+  let extrasKey = "";
+  // The rows on screen that would get arrows when hovered (looked for at most once a second).
+  const scanRows = (): HTMLElement[] => {
+    const H = win.innerHeight;
+    const found: HTMLElement[] = [];
+    for (const el of Array.from(doc.querySelectorAll<HTMLElement>("div"))) {
+      if (!isScroller(win, el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= 0 || r.top >= H || el.closest("[data-ma-root]")) continue;
+      found.push(el);
+      if (found.length >= 12) break;
+    }
+    return found;
+  };
+  const updateExtras = () => {
+    const now = Date.now();
+    if (!current.arrowsAll || doc.visibilityState === "hidden" || now < suppressUntil.current) {
+      if (!current.arrowsAll) {
+        extraState.clear();
+        rowList = [];
+      }
+      if (extrasKey) {
+        extrasKey = "";
+        setExtras([]);
+      }
+      return;
+    }
+    if (now - lastRowScan > 1000) {
+      lastRowScan = now;
+      rowList = scanRows();
+    }
+    const vscroll = now - lastVScroll.current < 300;
+    const out: { el: HTMLElement; v: View }[] = [];
+    for (const el of rowList) {
+      if (el === tRef.current) continue;
+      const still = extraState.get(el);
+      if (still?.view && still.checkedAt && now - still.checkedAt < RECHECK_STILL_MS && !vscroll && el.isConnected) {
+        const q = el.getBoundingClientRect();
+        const quiet =
+          Math.abs(q.top - still.top) <= DEADBAND &&
+          Math.abs(q.bottom - still.bottom) <= DEADBAND &&
+          Math.abs(el.scrollLeft - still.left) <= 0.5 &&
+          !(rowActivity.el === el && now < rowActivity.until);
+        if (quiet) {
+          if (still.view.l || still.view.r) out.push({ el, v: still.view });
+          continue;
+        }
+      }
+      if (!el.isConnected || !isShown(doc, el)) {
+        extraState.delete(el);
+        continue;
+      }
+      const sr = el.getBoundingClientRect();
+      const old = extraState.get(el);
+      const moved = !old || Math.abs(sr.top - old.top) > DEADBAND || Math.abs(sr.bottom - old.bottom) > DEADBAND;
+      // mid scroll animation Steam shuffles layers: keep the arrows where they were until it settles
+      const scrolling =
+        !!old && (Math.abs(el.scrollLeft - old.left) > 0.5 || (rowActivity.el === el && now < rowActivity.until));
+      let st: ExtraState;
+      if (!old || moved || vscroll) {
+        const reread = !old || (moved && !vscroll);
+        st = {
+          top: sr.top,
+          bottom: sr.bottom,
+          art: reread || !old ? rememberedArt(el, sr, artBand(win, el)) : old.art,
+          artAt: reread || !old ? now : old.artAt,
+          left: el.scrollLeft,
+          view: old?.view ?? null,
+        };
+        extraState.set(el, st);
+      } else {
+        st = old;
+        if (!st.art && now - st.artAt > 1000 && !scrolling) {
+          st.art = rememberedArt(el, sr, artBand(win, el));
+          st.artAt = now;
+          if (st.art) st.top = sr.top;
+        }
+      }
+      st.left = el.scrollLeft;
+      const lOn = el.scrollLeft > 4;
+      const rOn = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
+      let v: View;
+      if (scrolling && st.view && !moved && !vscroll) v = { ...st.view, lOn, rOn };
+      else {
+        const g = arrowPlacement(doc, win, el, sr, st, ref.current);
+        const fresh = moved || vscroll;
+        v = {
+          vw: g.vw,
+          l: steadyBand(g.l, st.view?.l ?? null, fresh),
+          r: steadyBand(g.r, st.view?.r ?? null, fresh),
+          lOn,
+          rOn,
+          lx: g.lx,
+          rx: g.rx,
+        };
+      }
+      st.view = v;
+      st.checkedAt = now;
+      if (v.l || v.r) out.push({ el, v });
+    }
+    const key = JSON.stringify(out.map((o) => [rowKey(o.el), o.v]));
+    if (key !== extrasKey) {
+      extrasKey = key;
+      setExtras(out);
+    }
+  };
+  // The row the mouse leaves keeps its arrows exactly where they were (no jump, no fade).
+  const handOver = (el: HTMLElement | null) => {
+    if (!el || !current.arrowsAll || !rowV.current || !lastView.current) return;
+    extraState.set(el, { ...rowV.current, left: el.scrollLeft, view: lastView.current });
+  };
+  return { update: updateExtras, handOver, state: extraState };
+}
+// Keyboard or controller navigation hides the arrows until the mouse moves again.
+function createNavHider(doc: Document, ref: ArrowRefs["ref"], navHiddenRef: { current: boolean }, setNavHidden: (v: boolean) => void) {
+  // ---- keyboard / controller navigation hides the arrows ----
+  let lastPointer = Date.now();
+  let lastXY = "";
+  let navLogs = 0;
+  const pointerActive = () => {
+    lastPointer = Date.now();
+    if (navHiddenRef.current) {
+      navHiddenRef.current = false;
+      setNavHidden(false);
+    }
+  };
+  const navHide = (why: string) => {
+    if (navHiddenRef.current) return;
+    navHiddenRef.current = true;
+    setNavHidden(true);
+    if (navLogs++ < 5) logDebug(`arrows hidden by ${why} navigation`).catch(() => {});
+  };
+  const onKeyNav = (e: KeyboardEvent) => {
+    if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) navHide("keyboard");
+  };
+  const onPadNav = () => navHide("controller"); // Steam's own gamepad button events
+  const onFocusNav = (e: FocusEvent) => {
+    // Focus moving from one element to another without the mouse having done anything for a second:
+    // keyboard or controller. (A page that has just opened focuses its first tile with nothing focused
+    // before it, which does not count.)
+    const from = e.relatedTarget as Node | null;
+    if (!from || !from.isConnected || from === doc.body) return;
+    if (Date.now() - lastPointer < 1000 || ref.current?.contains(e.target as Node)) return;
+    navHide("focus");
+  };
+  // Chromium also sends a mouse move when the page scrolls under a still mouse: only a real change of
+  // position counts as the mouse being used
+  const pointerMoved = (e: MouseEvent) => {
+    const xy = `${e.screenX},${e.screenY}`;
+    if (xy !== lastXY) {
+      lastXY = xy;
+      pointerActive();
+    }
+  };
+  return { pointerActive, pointerMoved, onKeyNav, onPadNav, onFocusNav };
+}
+
 const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   const s = useSettings();
   const ref = useRef<HTMLDivElement>(null);
@@ -2154,160 +2338,9 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     let lastMeasureAt = 0;
     let lastFindAt = 0;
 
-    // ---- "Arrows on All Rows Always Visible" ----
-    // Every other row on screen gets the same arrows the hovered row gets (same size and position
-    // rules, see arrowPlacement), kept up to date by the 300 ms timer and by scrolling. The hovered
-    // row itself is still handled by measure() below, exactly as without this setting.
-    type ExtraState = { top: number; bottom: number; art: [number, number] | null; artAt: number; left: number; view: View | null; checkedAt?: number };
-    // D3: a row that has not moved, scrolled or been scrolled past is fully re-checked (is it covered, where its
-    // arrows go) only about once a second instead of every 0.3 s; in between its arrows just stay. The price:
-    // a menu sliding over such a row can take up to a second to hide its arrows.
-    const RECHECK_STILL_MS = 900;
-    const extraState = new Map<HTMLElement, ExtraState>();
-    let rowList: HTMLElement[] = [];
-    let lastRowScan = 0;
-    let extrasKey = "";
-    // The rows on screen that would get arrows when hovered (looked for at most once a second).
-    const scanRows = (): HTMLElement[] => {
-      const H = win.innerHeight;
-      const found: HTMLElement[] = [];
-      for (const el of Array.from(doc.querySelectorAll<HTMLElement>("div"))) {
-        if (!isScroller(win, el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.bottom <= 0 || r.top >= H || el.closest("[data-ma-root]")) continue;
-        found.push(el);
-        if (found.length >= 12) break;
-      }
-      return found;
-    };
-    const updateExtras = () => {
-      const now = Date.now();
-      if (!current.arrowsAll || doc.visibilityState === "hidden" || now < suppressUntil.current) {
-        if (!current.arrowsAll) {
-          extraState.clear();
-          rowList = [];
-        }
-        if (extrasKey) {
-          extrasKey = "";
-          setExtras([]);
-        }
-        return;
-      }
-      if (now - lastRowScan > 1000) {
-        lastRowScan = now;
-        rowList = scanRows();
-      }
-      const vscroll = now - lastVScroll.current < 300;
-      const out: { el: HTMLElement; v: View }[] = [];
-      for (const el of rowList) {
-        if (el === tRef.current) continue;
-        const still = extraState.get(el);
-        if (still?.view && still.checkedAt && now - still.checkedAt < RECHECK_STILL_MS && !vscroll && el.isConnected) {
-          const q = el.getBoundingClientRect();
-          const quiet =
-            Math.abs(q.top - still.top) <= DEADBAND &&
-            Math.abs(q.bottom - still.bottom) <= DEADBAND &&
-            Math.abs(el.scrollLeft - still.left) <= 0.5 &&
-            !(rowActivity.el === el && now < rowActivity.until);
-          if (quiet) {
-            if (still.view.l || still.view.r) out.push({ el, v: still.view });
-            continue;
-          }
-        }
-        if (!el.isConnected || !isShown(doc, el)) {
-          extraState.delete(el);
-          continue;
-        }
-        const sr = el.getBoundingClientRect();
-        const old = extraState.get(el);
-        const moved = !old || Math.abs(sr.top - old.top) > DEADBAND || Math.abs(sr.bottom - old.bottom) > DEADBAND;
-        // mid scroll animation Steam shuffles layers: keep the arrows where they were until it settles
-        const scrolling =
-          !!old && (Math.abs(el.scrollLeft - old.left) > 0.5 || (rowActivity.el === el && now < rowActivity.until));
-        let st: ExtraState;
-        if (!old || moved || vscroll) {
-          const reread = !old || (moved && !vscroll);
-          st = {
-            top: sr.top,
-            bottom: sr.bottom,
-            art: reread || !old ? rememberedArt(el, sr, artBand(win, el)) : old.art,
-            artAt: reread || !old ? now : old.artAt,
-            left: el.scrollLeft,
-            view: old?.view ?? null,
-          };
-          extraState.set(el, st);
-        } else {
-          st = old;
-          if (!st.art && now - st.artAt > 1000 && !scrolling) {
-            st.art = rememberedArt(el, sr, artBand(win, el));
-            st.artAt = now;
-            if (st.art) st.top = sr.top;
-          }
-        }
-        st.left = el.scrollLeft;
-        const lOn = el.scrollLeft > 4;
-        const rOn = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
-        let v: View;
-        if (scrolling && st.view && !moved && !vscroll) v = { ...st.view, lOn, rOn };
-        else {
-          const g = arrowPlacement(doc, win, el, sr, st, ref.current);
-          const fresh = moved || vscroll;
-          v = {
-            vw: g.vw,
-            l: steadyBand(g.l, st.view?.l ?? null, fresh),
-            r: steadyBand(g.r, st.view?.r ?? null, fresh),
-            lOn,
-            rOn,
-            lx: g.lx,
-            rx: g.rx,
-          };
-        }
-        st.view = v;
-        st.checkedAt = now;
-        if (v.l || v.r) out.push({ el, v });
-      }
-      const key = JSON.stringify(out.map((o) => [rowKey(o.el), o.v]));
-      if (key !== extrasKey) {
-        extrasKey = key;
-        setExtras(out);
-      }
-    };
-    // The row the mouse leaves keeps its arrows exactly where they were (no jump, no fade).
-    const handOver = (el: HTMLElement | null) => {
-      if (!el || !current.arrowsAll || !rowV.current || !lastView.current) return;
-      extraState.set(el, { ...rowV.current, left: el.scrollLeft, view: lastView.current });
-    };
-
-    // ---- keyboard / controller navigation hides the arrows ----
-    let lastPointer = Date.now();
-    let lastXY = "";
-    let navLogs = 0;
-    const pointerActive = () => {
-      lastPointer = Date.now();
-      if (navHiddenRef.current) {
-        navHiddenRef.current = false;
-        setNavHidden(false);
-      }
-    };
-    const navHide = (why: string) => {
-      if (navHiddenRef.current) return;
-      navHiddenRef.current = true;
-      setNavHidden(true);
-      if (navLogs++ < 5) logDebug(`arrows hidden by ${why} navigation`).catch(() => {});
-    };
-    const onKeyNav = (e: KeyboardEvent) => {
-      if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) navHide("keyboard");
-    };
-    const onPadNav = () => navHide("controller"); // Steam's own gamepad button events
-    const onFocusNav = (e: FocusEvent) => {
-      // Focus moving from one element to another without the mouse having done anything for a second:
-      // keyboard or controller. (A page that has just opened focuses its first tile with nothing focused
-      // before it, which does not count.)
-      const from = e.relatedTarget as Node | null;
-      if (!from || !from.isConnected || from === doc.body) return;
-      if (Date.now() - lastPointer < 1000 || ref.current?.contains(e.target as Node)) return;
-      navHide("focus");
-    };
+    const allRows = createAllRows(doc, win, { ref, tRef, suppressUntil, lastVScroll, rowV, lastView }, setExtras);
+    const { update: updateExtras, handOver, state: extraState } = allRows;
+    const { pointerActive, pointerMoved, onKeyNav, onPadNav, onFocusNav } = createNavHider(doc, ref, navHiddenRef, setNavHidden);
     const measure = () => {
       const t = tRef.current;
       if (!t) return;
@@ -2490,13 +2523,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
 
     const onMove = (e: MouseEvent) => {
-      // Chromium also sends a mouse move when the page scrolls under a still mouse: only a real
-      // change of position counts as the mouse being used
-      const xy = `${e.screenX},${e.screenY}`;
-      if (xy !== lastXY) {
-        lastXY = xy;
-        pointerActive();
-      }
+      pointerMoved(e); // a real move (not a page scroll under a still mouse) shows hidden arrows again
       ptr.current = { x: e.clientX, y: e.clientY };
       // The pointer is on one of our own arrows: that counts as being on the row. (A flush arrow can
       // sit outside the row's box, at the screen edge; looking through it to the page behind would
@@ -3156,31 +3183,17 @@ function sharedInterval(win: Window, ms: number, fn: () => void): () => void {
   };
 }
 
-const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
-  const st = useSettings();
-  const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
-  const win = doc.defaultView;
-  const hover = s.dockMode === "hover";
+// ---------- the dock's behaviour, in named parts (D6) ----------
+// The Dock component below draws a dock; these hooks are what it does over time. Each takes what it needs and
+// keeps its own state, so a part can be found, read and changed on its own.
+type PanelRef = { readonly current: HTMLDivElement | null };
+
+// Roll-out ("hover") mode: open while the pointer is in the hot zone or on the dock, closed again
+// rollDelay ms after it leaves. Returns whether the dock is rolled out.
+function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index: number, panelRef: PanelRef): boolean {
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
-  const breathing = useBreathe(); // a custom button, or a whole dock, being worked on in the settings
-  const dockKey = st.docks[index]?.id ?? "";
-  const wholeDock = breathing === `dock:${dockKey}`;
-  // only this dock rolls out: for its own buttons, or its own bar
-  const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
-  const shown = peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
-  // Steam's own icons for shortcut buttons: looked for a few times (Steam's menus may not exist yet)
-  const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
-  useSafeEffect(() => {
-    if (needIcons && win) startIconScan(win);
-    return undefined;
-  }, [needIcons, win]);
-  const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
-  // How far the dock is currently moved right to get out from under Steam's left-hand menu
-  const [menuShift, setMenuShift] = useState(0);
-  const shiftRef = useRef(0);
-
   // Hover mode: the hot zone is detected from pointer position (the zone itself
   // never captures clicks), and rolls back up after the pointer has been away a while.
   useSafeEffect(() => {
@@ -3222,11 +3235,14 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       stop();
     };
   }, [doc, win, hover, index]);
+  return open;
+}
 
+function useYieldToSteamBar(doc: Document, win: Window | null, enabled: boolean, index: number, panelRef: PanelRef) {
   // Buttons over one of Steam's bottom-bar buttons give way (see steamBarButtonAt), checked twice a
   // second, as Steam's bar changes from page to page. What gives way to what is logged when it changes.
   useSafeEffect(() => {
-    if (!win || !s.dockEnabled) return undefined;
+    if (!win || !enabled) return undefined;
     let last = "";
     const POINTS = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]];
     const check = () => {
@@ -3271,8 +3287,13 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       stop();
       panelRef.current?.querySelectorAll("[data-yield]").forEach((e) => e.removeAttribute("data-yield"));
     };
-  }, [win, doc, s.dockEnabled, index]);
+  }, [win, doc, enabled, index]);
+}
 
+// Returns how far (px) the dock is moved right to clear Steam's open left-hand menu.
+function useDockStaysUsable(doc: Document, win: Window | null, enabled: boolean, index: number, panelRef: PanelRef): number {
+  const [menuShift, setMenuShift] = useState(0);
+  const shiftRef = useRef(0);
   // ---- keeping the dock usable when one of Steam's own panels is in front of it --------------
   // SYMPTOM (seen on the Legion Go): where the dock overlaps the left-hand "Steam" menu panel the
   // buttons are drawn on top but get no hover and ignore clicks (the right-hand Quick Access panel
@@ -3289,7 +3310,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   //     the click into button.click(). The same listeners are attached to Steam's other windows
   //     (a panel in its own window) using screen coordinates instead of window coordinates.
   useSafeEffect(() => {
-    if (!win || !s.dockEnabled) return undefined; // nothing runs while the dock is switched off
+    if (!win || !enabled) return undefined; // nothing runs while the dock is switched off
     let hot: HTMLElement | null = null;
     let reassertedAt = 0;
     let inertLogged = false;
@@ -3460,7 +3481,33 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       detachers.clear();
       setHot(null);
     };
-  }, [win, doc, s.dockEnabled, index]);
+  }, [win, doc, enabled, index]);
+  return menuShift;
+}
+
+const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
+  const st = useSettings();
+  const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
+  const win = doc.defaultView;
+  const hover = s.dockMode === "hover";
+  const breathing = useBreathe(); // a custom button, or a whole dock, being worked on in the settings
+  const dockKey = st.docks[index]?.id ?? "";
+  const wholeDock = breathing === `dock:${dockKey}`;
+  // only this dock rolls out: for its own buttons, or its own bar
+  const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
+  const shown = peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
+  // Steam's own icons for shortcut buttons: looked for a few times (Steam's menus may not exist yet)
+  const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
+  useSafeEffect(() => {
+    if (needIcons && win) startIconScan(win);
+    return undefined;
+  }, [needIcons, win]);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const open = useDockRollOut(doc, win, hover, index, panelRef);
+  useYieldToSteamBar(doc, win, s.dockEnabled, index, panelRef);
+  // how far the dock is moved right to get out from under Steam's left-hand menu
+  const menuShift = useDockStaysUsable(doc, win, s.dockEnabled, index, panelRef);
 
   const tip = useTip(win);
   const customs = s.customButtons;

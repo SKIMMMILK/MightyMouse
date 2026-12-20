@@ -455,18 +455,21 @@ What the audit found and did (on the `audit` branch):
 Larger changes not made, for discussion (each is safe to leave as it is):
 1. ~~Retire `dockArrows`.~~ Done in 19d, when every dock became alike (the first dock's built-in buttons are now
    ordinary buttons).
-2. **One timer set for all docks.** Each dock runs its own 0.1 s menu-follow, 1 s probe and 0.5 s bar check; four
-   docks run four of each. One shared loop would serve all docks.
-3. **Arrows on All Rows cost (~5.8 % idle on the test page).** Each row's visible part is re-checked about three
-   times a second. Rows that have not moved could be re-checked less often, at the price of arrows reacting a bit
-   later when a menu slides over a row.
+2. ~~One timer set for all docks.~~ Done in 20d: `sharedInterval` runs one timer per window and period (0.1 s
+   menu-follow, 0.5 s bottom-bar check, 1 s probe) that calls every dock's check.
+3. ~~Arrows on All Rows cost.~~ Done in 20d: a row that has not moved or scrolled keeps its arrows and is fully
+   re-checked only every 0.9 s (`RECHECK_STILL_MS`) instead of every 0.3 s; a menu sliding over such a row can take
+   up to a second to hide its arrows. Benchmark idle: 6.4 % -> 2.1 %; four docks 2.3 % -> 2.0 %; everything on
+   1.9 % -> 1.7 %.
 4. ~~One small "store" helper.~~ Done in 20d: `makeSignal` / `useSignal` serve settings, breathing, peeking, open
    groups and Steam icons (a value in a plain variable plus a signal; `useSignal` draws again only when the value
    read changes). Collapse requests stay their own small set: they are one-off messages carrying which groups to
    shut, not a value to follow.
 5. **Magnifier button.** Kept (user's choice); since 20d it toggles Steam's magnifier (see Magnifier).
-6. **Split the two big components.** `Dock` (~500 lines) and `HoverArrows` (~600 lines) are each one function with
-   many effects; splitting them into named hooks would make each part easier to find and change.
+6. ~~Split the two big components.~~ Done in 20d: the dock's behaviour is `useDockRollOut`, `useYieldToSteamBar`
+   and `useDockStaysUsable` (the `Dock` component now mostly draws); the row arrows' "all rows" part is
+   `createAllRows` and the keyboard / controller hiding is `createNavHider`, both made by HoverArrows' main effect
+   (which still follows the pointer and the hovered row itself: that part shares too much state to split well).
 7. **Before release:** delete the test-build upgrades once the developer's device has run this build (see Settings).
 
 ## Known limits / not verified on real Steam
