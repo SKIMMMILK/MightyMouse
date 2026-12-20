@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20d"
+BUILD = "2026-12-20e"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -117,7 +117,7 @@ DOCK_DEFAULTS = {
 DOCK_KEYS = tuple(DOCK_DEFAULTS)
 MAX_DOCKS = 4
 MAIN_DOCK = {
-    **DOCK_DEFAULTS, "id": "main", "dockName": "Main Dock", "dockShade": "dark", "dockIntensity": 5,
+    **DOCK_DEFAULTS, "id": "main", "dockName": "Main Dock", "dockShade": "light", "dockIntensity": 5,
     "dockAnchor": "bottomLeft", "dockX": 240, "dockY": 1,
     "customButtons": [{"id": a, "label": "", "keys": [], "action": a} for a in ("home", "library", "qam", "osk")],
 }

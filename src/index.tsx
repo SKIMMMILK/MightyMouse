@@ -501,7 +501,7 @@ const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
 };
 // The dock a fresh install starts with (also in main.py): bottom left, Home, Library, Quick Access, Keyboard.
 const MAIN_DOCK: DockCfg = {
-  ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "dark", dockIntensity: 5,
+  ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "light", dockIntensity: 5,
   dockAnchor: "bottomLeft", dockX: SIDE_EDGE_DEFAULT.bottomLeft, dockY: TOP_BOTTOM_DEFAULT.bottomLeft,
   customButtons: ["home", "library", "qam", "osk"].map((action) => ({ id: action, label: "", keys: [], action })),
 };
@@ -840,7 +840,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20d";
+const BUILD = "2026-12-20e";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2289,12 +2289,12 @@ function createNavHider(doc: Document, ref: ArrowRefs["ref"], navHiddenRef: { cu
   };
   // Chromium also sends a mouse move when the page scrolls under a still mouse: only a real change of
   // position counts as the mouse being used
-  const pointerMoved = (e: MouseEvent) => {
+  const pointerMoved = (e: MouseEvent): boolean => {
     const xy = `${e.screenX},${e.screenY}`;
-    if (xy !== lastXY) {
-      lastXY = xy;
-      pointerActive();
-    }
+    if (xy === lastXY) return false;
+    lastXY = xy;
+    pointerActive();
+    return true;
   };
   return { pointerActive, pointerMoved, onKeyNav, onPadNav, onFocusNav };
 }
@@ -2322,6 +2322,12 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   // the arrows never sit over tiles that are being navigated without the mouse.
   const [navHidden, setNavHidden] = useState(false);
   const navHiddenRef = useRef(false);
+  // While the page scrolls up or down every arrow is hidden, and nothing is measured; a quarter of a second
+  // after it stops, the row under the pointer (and every row, with Arrows on All Rows) is measured once and
+  // the arrows come back. Measuring rows and placing arrows on every frame of a page scroll was what made
+  // scrolling the home page stutter on the device (20e).
+  const [scrollHidden, setScrollHidden] = useState(false);
+  const scrollHiddenRef = useRef(false);
 
   useSafeEffect(() => {
     const win = doc.defaultView;
@@ -2523,8 +2529,10 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
 
     const onMove = (e: MouseEvent) => {
-      pointerMoved(e); // a real move (not a page scroll under a still mouse) shows hidden arrows again
+      const real = pointerMoved(e); // a real move (not a page scroll under a still mouse) shows hidden arrows again
       ptr.current = { x: e.clientX, y: e.clientY };
+      // the page scrolling under a still mouse: the row under it is looked for once the scroll stops
+      if (!real && settleTimer) return;
       // The pointer is on one of our own arrows: that counts as being on the row. (A flush arrow can
       // sit outside the row's box, at the screen edge; looking through it to the page behind would
       // drop the row, and the arrow would vanish just as it is clicked.)
@@ -2551,10 +2559,34 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
         else if (Date.now() >= Math.max(graceUntil.current, rowActivity.until)) clear();
       });
     };
-    // Any scroll (page or row) re-clips the arrows straight away.
+    // Page scrolling (up / down): arrows hidden, nothing measured until it stops (see scrollHidden).
+    const VSCROLL_SETTLE_MS = 250;
+    let settleTimer = 0;
+    const vScrollSettled = () => {
+      settleTimer = 0;
+      const p = ptr.current;
+      const el = p ? findAt(p.x, p.y) ?? activeRowAt(p.x, p.y) : null;
+      if (!el) clear();
+      else if (el !== tRef.current) adopt(el);
+      else measure();
+      updateExtras();
+      scrollHiddenRef.current = false;
+      setScrollHidden(false);
+    };
+    // A row scroll re-clips its arrows straight away.
     const onScroll = (e: Event) => {
       // the page scrolled, not a row
-      if (e.target !== tRef.current && !extraState.has(e.target as HTMLElement)) lastVScroll.current = Date.now();
+      if (e.target !== tRef.current && !extraState.has(e.target as HTMLElement)) {
+        lastVScroll.current = Date.now();
+        if (!tRef.current && !current.arrowsAll) return;
+        if (!scrollHiddenRef.current) {
+          scrollHiddenRef.current = true;
+          setScrollHidden(true);
+        }
+        win.clearTimeout(settleTimer);
+        settleTimer = win.setTimeout(vScrollSettled, VSCROLL_SETTLE_MS);
+        return;
+      }
       if (raf2 || (!tRef.current && !current.arrowsAll)) return;
       raf2 = win.requestAnimationFrame(() => {
         raf2 = 0;
@@ -2564,6 +2596,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     };
     // Keeps arrows glued to the row, and drops them when the page changes.
     const timer = win.setInterval(() => {
+      if (settleTimer) return; // the page is scrolling: see vScrollSettled
       updateExtras();
       const t = tRef.current;
       if (!t) return;
@@ -2641,6 +2674,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
       win.clearTimeout(leaveTimer);
       doc.removeEventListener("visibilitychange", onVis);
       win.clearInterval(timer);
+      win.clearTimeout(settleTimer);
       if (raf) win.cancelAnimationFrame(raf);
       if (raf2) win.cancelAnimationFrame(raf2);
     };
@@ -2730,7 +2764,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
           left={side === "l" ? v.lx : v.rx}
           vw={v.vw}
           band={band}
-          on={(side === "l" ? v.lOn : v.rOn) && !navHidden}
+          on={(side === "l" ? v.lOn : v.rOn) && !navHidden && !scrollHidden}
           shade={s.arrowShade}
           intensity={s.arrowIntensity}
           flat={s.arrowFlush}
@@ -2991,11 +3025,14 @@ const customGlyph = (b: CustomButton): ReactNode => {
 // Text on a custom button: the user's label, else the key combo.
 const customLabel = (b: CustomButton) =>
   b.label.trim() || (b.action ? SHORTCUTS.find((x) => x.id === b.action)?.label ?? "?" : comboLabel(b.keys));
-// A button's name for its tooltip: the user's own label, else a Steam shortcut's readable name (its option text
-// when the button shows only a symbol, such as ⌨ -> On-Screen Keyboard), else the keys it presses.
+// A button's tooltip: what it does, never the user's own label (already on the button): a Steam shortcut's
+// readable name (its option text when it shows only a symbol, such as ⌨ -> On-Screen Keyboard), a key
+// preset's name (Volume Up), else the keys it presses.
 const customTip = (b: CustomButton) => {
-  if (b.label.trim()) return b.label.trim();
-  if (!b.action) return comboLabel(b.keys);
+  if (!b.action) {
+    const pre = PRESETS.find((x) => x.keys.length === b.keys.length && x.keys.every((k, i) => k === b.keys[i]));
+    return pre ? pre.label : comboLabel(b.keys);
+  }
   const sc = SHORTCUTS.find((x) => x.id === b.action);
   if (!sc) return "?";
   return /[A-Za-z]/.test(sc.label) ? sc.label : sc.option.replace(/\s*\(.*\)$/, "");
