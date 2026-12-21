@@ -58,8 +58,10 @@ const { chromium } = require("playwright");
   console.log("after Collapse All Dock Sections, Dock 1 opened again:", await inner());
   await click("Custom Buttons"); await p.waitForTimeout(450);
   console.log("Custom Buttons opened:", await inner());
-  await click("Collapse Dock 1 Section"); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(500);
-  console.log("after Collapse Dock 1 Section, opened again:", await inner());
+  // (21a) no "Collapse <dock> Section" button any more: the dock's own bar shuts it (and its groups)
+  console.log("Collapse Dock 1 Section offered:", await p.evaluate(() => Array.from(document.querySelectorAll("#content button")).some((x) => /Collapse Dock 1 Section/.test(x.textContent))));
+  await click("Dock 1"); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(500);
+  console.log("after shutting Dock 1 with its bar, opened again:", await inner());
   await click("Dock Appearance"); await p.waitForTimeout(450);
   console.log("advanced settings after all that:", (await has("Hide Advanced Appearance Settings")) ? "still shown" : "hidden");
   // 19i: one dock section open at a time

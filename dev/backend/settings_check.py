@@ -54,7 +54,7 @@ pre20j = [dict(id="g", dockGhost=True, dockIntensity=80, dockShade="dark"),
 o = load({**fresh, "docks": pre20j})["docks"]
 check("20j: shape only on hover -> opacity 0; dark 50 -> 40; light 50 -> 34; old keys gone",
       ([x["buttonOpacity"] for x in o], sorted({k for x in o for k in x if k in ("dockGhost", "dockIntensity")})), ([0, 40, 34], []))
-check("20j: fresh install's dock is see-through until hovered, no tab", (d["buttonOpacity"], d["tabShow"], d["rollClick"]), (0, False, False))
+check("20j/21a: fresh install's dock is see-through until hovered, no rollout button (dark, 60 %)", (d["buttonOpacity"], d["tabShow"], d["rollClick"], d["tabShade"], d["tabOpacity"]), (0, False, False, "dark", 60))
 async def reset_check():
     p = await start({**fresh, "arrows": False, "docks": pre20j})
     return await p.reset_settings()

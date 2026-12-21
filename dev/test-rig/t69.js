@@ -25,15 +25,27 @@ const { chromium } = require("playwright");
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
   await p.evaluate(() => window.__openBar("Roller")); await p.waitForTimeout(450);
   await click("Dock Appearance"); await p.waitForTimeout(450); await click("Advanced Appearance Settings"); await p.waitForTimeout(300);
-  console.log("roll-out options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Hover|Tab|Roll Out Requires|Outline/.test(t)))));
+  console.log("roll-out options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Hover|Rollout|Roll Out Requires|Outline|Custom Text/.test(t)))));
+  const opMark = () => p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Button Opacity"); return `value ${el.getAttribute("data-value")}, default mark ${el.getAttribute("data-reset")}`; });
+  console.log("Button Opacity on a roll-out dock:", await opMark(), "| simple view starts:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Button Tint|Button Opacity|Stroke|Dock Backdrop|Backdrop Tint/.test(t)).slice(0, 6))));
   console.log("before:", await tab());
-  await setToggle("Show a Button on the Hover Spot", true); await p.waitForTimeout(300);
+  await setToggle("Visible Rollout Button", true); await p.waitForTimeout(300);
   console.log("tab on:", await tab());
-  await setDrop("Tab Shows", "name"); await p.waitForTimeout(300);
-  console.log("tab shows a name:", await tab(), "| options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Tab|Roll Out Requires|Outline/.test(t)))));
-  await setDrop("Tab Shows", "none"); await p.waitForTimeout(300);
-  console.log("tab shows nothing:", await tab());
-  await setDrop("Tab Shows", "arrow"); await setToggle("Roll Out Requires Click", true); await p.waitForTimeout(300);
+  await setDrop("Rollout Button Shows", "dock"); await p.waitForTimeout(300);
+  console.log("tab shows the dock name:", await tab());
+  await setDrop("Rollout Button Shows", "name"); await p.waitForTimeout(300);
+  console.log("custom text, still empty:", await tab());
+  await p.evaluate(() => { const el = document.querySelector("#content [data-label='Custom Text']"); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.onChange && "value" in f.memoizedProps)) f = f.return; f.memoizedProps.onChange({ target: { value: "Media" } }); });
+  await p.waitForTimeout(300);
+  console.log("custom text Media:", await tab(), "| options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Rollout|Roll Out Requires|Outline|Custom Text/.test(t)))));
+  await setDrop("Rollout Button Shows", "none"); await p.waitForTimeout(300);
+  console.log("blank:", await tab());
+  // (21a) its own tint and opacity
+  await setDrop("Rollout Button Tint", "light"); await p.waitForTimeout(200);
+  await fiberCall("#content [data-label]", "Rollout Button Opacity", "value", 90); await p.waitForTimeout(300);
+  console.log("light, 90 %:", await tab(), "| dock's own buttons:", await p.evaluate(() => getComputedStyle(document.querySelector('[data-ma-dock="0"] .ma-bgl')).backgroundColor));
+  console.log("dropdown choices:", JSON.stringify(await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Rollout Button Shows")); return JSON.parse(el.getAttribute("data-opts")).map((o) => o.label ?? o); })));
+  await setDrop("Rollout Button Shows", "arrow"); await setToggle("Roll Out Requires Click", true); await p.waitForTimeout(300);
 
   // leave the settings (no peeking), then: hovering the tab does nothing, a click rolls out, leaving rolls back
   await p.mouse.move(10, 700); await p.waitForTimeout(1500);
@@ -55,10 +67,13 @@ const { chromium } = require("playwright");
 
   // switching to roll-out shows the roll-out once
   await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(400);
-  await p.evaluate(() => { window.__seen = []; const d = () => document.querySelector('[data-ma-dock="0"]'); const t0 = performance.now(); const f = () => { const el = d(); if (el) window.__seen.push(`${Math.round(performance.now() - t0)}:${getComputedStyle(el).clipPath}`); if (performance.now() - t0 < 500) requestAnimationFrame(f); }; window.__go = () => requestAnimationFrame(f); });
-  await p.evaluate(() => window.__go()); await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(700);
+  await p.evaluate(() => { window.__seen = []; const d = () => document.querySelector('[data-ma-dock="0"]'); const t0 = performance.now(); const f = () => { const el = d(); if (el) window.__seen.push(`${Math.round(performance.now() - t0)}:${getComputedStyle(el).clipPath}`); if (performance.now() - t0 < 1000) requestAnimationFrame(f); }; window.__go = () => requestAnimationFrame(f); });
+  await p.evaluate(() => window.__go()); await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(1200);
   const seen = await p.evaluate(() => window.__seen);
-  console.log("switched to roll-out (settings hovered): first drawn", JSON.stringify(seen.find((x) => /inset/.test(x) && !/inset\(0px\)/.test(x)) || "never rolled in"), "then", JSON.stringify(seen[seen.length - 1]));
+  await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(300);
+  console.log("Button Opacity on an always-visible dock:", await opMark());
+  await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(900);
+  console.log("switched to roll-out (settings hovered): rolled in until", JSON.stringify(seen.filter((x) => /100%/.test(x)).pop() || "never rolled in"), "then", JSON.stringify(seen[seen.length - 1]));
 
   // whole dock breathing while working in Dock Appearance / Location; one button in Custom Buttons
   const breathing = () => p.evaluate(() => Array.from(document.querySelectorAll('[data-ma-dock="0"] .ma-btn')).map((x) => x.classList.contains("ma-breathe") ? "B" : "-").join(""));

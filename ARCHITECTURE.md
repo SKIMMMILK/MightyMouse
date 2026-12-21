@@ -332,9 +332,9 @@ space around an end button eases from the end padding to the side padding around
 (t64: 5 to 8 px; the old fixed 18 px rounding came within 3.9 px). A future square or roundness option only has to
 change the one radius. The buttons keep their own Button Tint and Button Opacity inside the capsule (an
 early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The backdrop's
-transparency is stored as `backdropTransparency` (0 = solid) but shown flipped, as "Dock Opacity" (20j; was
-"Backdrop Opacity") (100 minus it), so the slider runs from see-through on the left to solid on the right; its
-tint is "Dock Tint" (was "Backdrop Tint").
+transparency is stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus
+it), so the slider runs from see-through on the left to solid on the right; its tint is "Backdrop Tint" (20j
+briefly called them Dock Opacity / Dock Tint; the user kept the Backdrop names).
 
 **Button Opacity (`buttonOpacity`, 20j).** One slider for how solid the button shapes are: 0 = see-through until
 hovered (what "Button Shape Only on Hover" did), 100 = solid. It replaced `dockGhost` and `dockIntensity` (the
@@ -347,8 +347,8 @@ converted): shape only on hover -> 0, else about the old look (dark: 0.8 x inten
 
 **A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
 Appearance, Custom Buttons (there is no group around them since 19e; only one of the three is open at a time,
-`Collapsible` `closes`), then Remove This Dock. "Collapse <name> Section" (`DockCloser`) is offered at the end while
-one of the three groups is open. When the group above closes, the panel moves up naturally, but the bar just clicked
+`Collapsible` `closes`), then Remove This Dock. (A "Collapse <name> Section" button at the end of each dock was
+removed in 21a: the dock's own bar, opening another dock or "Collapse All Dock Sections" do that.) When the group above closes, the panel moves up naturally, but the bar just clicked
 never goes higher than two of its own heights below the top of the scrolling area: it stops there, so the bar
 above it stays in view (`stopAtTop`; 19g kept it fixed in place instead, 19h went back to the natural movement at
 the user's request and stopped at the very top, 19i two bar heights down). Dock sections work the same way since
@@ -357,7 +357,7 @@ and the opened dock's bar stops the same way. A group's own bottom "Collapse ...
 above the screen comes back down to that spot; the user scrolling (wheel, touch, keys) during the 0.6 s stops it.
 An open inner dock group (Dock Location / Appearance / Custom Buttons) leaves 12 px after its last row. "Hide Advanced Appearance Settings" (`AdvToggle`, 19k) puts Dock Appearance's bar at that same spot,
 from above or below (`stopAtTop` exact, via `ToBarCtx`), so the shortened group is in view. Shutting any group also shuts
-the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
+the groups inside it (ids starting with its own id and a dash): closing a dock's bar
 or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
 is not a group (`advancedShown`), so it stays as the user left it. Since 20j groups also know which groups they
 are drawn inside (`GroupPathCtx`, `groupParents`), and shutting a group shuts every group inside it, whatever its
@@ -365,21 +365,25 @@ id. Main sections offer `SectionCloseCtx`: `SectionCloserButton` shuts the whole
 title, with its bar brought on screen near the top; used by Mouse Navigation's "Collapse This Section" (inside Arrow
 Appearance) and "Collapse All Dock Sections" (which shuts every dock section and the Dock section).
 
-**Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default (20j) the group shows only
-Button Tint, Button Opacity, Dock Backdrop and (with the backdrop) Dock Tint. "Advanced Appearance Settings" at the
-bottom shows everything else (Dock Opacity, Button Layout, Button Alignment and All Buttons Uniform Width for a
-column, Dock Size, Button Gaps, Apply a Stroke Around Button, then the roll-out options) (and turns
+**Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default (21a) the group shows only
+Button Tint, Button Opacity, Apply a Stroke Around Buttons, Dock Backdrop and (with the backdrop) Backdrop Tint.
+"Advanced Appearance Settings" at the bottom shows everything else (Backdrop Opacity, Button Layout, Button
+Alignment and All Buttons Uniform Width for a column, Dock Size, Button Gaps, then the roll-out options) (and turns
 into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons); remembered per dock until Steam / the plugin restarts. The roll-out
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
 choosing roll-out again on a dock that already rolls out keeps the user's direction. Switching to roll-out (20j)
-also adds the dock to `rollOutPreview`: `useDockRollOut` then draws it rolled in for 80 ms (`hold`) and rolls it
-out with the usual transition, so it does not seem to jump to its new place while its settings keep it shown.
+also adds the dock to `rollOutPreview`: `useDockRollOut` then draws it rolled in for 0.5 s (`hold`,
+`ROLLOUT_PREVIEW_WAIT`, 21a; 80 ms in 20j was too quick to notice) and rolls it out with the usual transition, so
+it does not seem to jump to its new place while its settings keep it shown. Button Opacity's default mark (its
+reset value) is 80 on a roll-out dock (`ROLLOUT_BUTTON_OPACITY`: its buttons only show while rolled out) and 0 on
+an always-visible one; switching modes does not move the slider itself.
 
-**Roll-out tab (`tabShow`, `tabIcon`, `tabName`, `rollClick`; 20j).** "Show a Button on the Hover Spot" draws a
-real button (`.ma-tab`, `data-ma-tab`) exactly on the hover spot (its width and height), in the dock's tint, never
-less than half solid, showing the roll-out direction's arrow, its own name ("Tab Name", or the dock's name), or
-nothing. "Outline the Hover Spot" is hidden while the tab shows. "Roll Out Requires Click" (offered only with the
+**Rollout button (`tabShow`, `tabIcon`, `tabName`, `tabShade`, `tabOpacity`, `rollClick`; 20j, 21a).** "Visible
+Rollout Button" draws a real button (`.ma-tab`, `data-ma-tab`) exactly on the hover spot (its width and height).
+"Rollout Button Shows": Arrow (Roll Out Direction), Dock Name, Blank, or Custom Text (only that one shows the
+"Custom Text" field). It has its own "Rollout Button Tint" and "Rollout Button Opacity" (default dark, 60 %),
+apart from the dock's buttons and backdrop, with the same colours and hover rule as the dock's buttons (`tabVars`). "Outline the Hover Spot" is hidden while the tab shows. "Roll Out Requires Click" (offered only with the
 tab): hovering the spot does nothing, a click on the tab rolls the dock out and another click rolls it back; it also
 rolls back the usual way, rollDelay ms after the pointer has left both the tab and the dock (`useDockRollOut`:
 `byClick`, `tabClick`). Without it a click on the tab just rolls out.

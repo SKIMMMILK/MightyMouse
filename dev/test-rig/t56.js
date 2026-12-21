@@ -1,4 +1,4 @@
-// 20j: simple view = Button Tint, Button Opacity, Dock Backdrop (+ Dock Tint); the rest (Dock Opacity, Button
+// 20j/21a: simple view = Button Tint, Button Opacity, Stroke, Dock Backdrop (+ Backdrop Tint); the rest (Backdrop Opacity, Button
 // Layout...) advanced. 19a: button tint inside the backdrop; Backdrop Opacity (flipped); simple / advanced appearance view and
 // its order; Uniform Width for a column in the simple view; roll-out direction from the corner; section
 // descriptions under the top-level titles.
@@ -47,16 +47,16 @@ const { chromium } = require("playwright");
     await setDrop("Button Tint", shade); await p.waitForTimeout(200);
     console.log(`backdrop on, button tint ${shade}: rest=${await btn()} hover=${await hoverBtn()}`);
   }
-  await setDrop("Dock Tint", "light"); await p.waitForTimeout(200);
+  await setDrop("Backdrop Tint", "light"); await p.waitForTimeout(200);
   console.log(`  (backdrop tint light, button tint light): rest=${await btn()}`);
   await setToggle("Dock Backdrop", false); await p.waitForTimeout(200);
   console.log(`backdrop off, button tint light: rest=${await btn()} hover=${await hoverBtn()}`);
   await setToggle("Dock Backdrop", true); await p.waitForTimeout(200);
 
   // Backdrop Opacity: shown flipped, stored as transparency
-  const op = () => p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Dock Opacity"); return `value=${el.getAttribute("data-value")} reset=${el.getAttribute("data-reset")}`; });
+  const op = () => p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Backdrop Opacity"); return `value=${el.getAttribute("data-value")} reset=${el.getAttribute("data-reset")}`; });
   console.log("opacity slider at default:", await op(), "| dock bg:", await p.evaluate(() => getComputedStyle(document.querySelector('[data-ma-dock="0"]')).backgroundColor));
-  await setSlider("Dock Opacity", 25); await p.waitForTimeout(250);
+  await setSlider("Backdrop Opacity", 25); await p.waitForTimeout(250);
   console.log("opacity set to 25:", await op(), "| saved:", await sent(), "| dock bg:", await p.evaluate(() => getComputedStyle(document.querySelector('[data-ma-dock="0"]')).backgroundColor));
 
   // roll-out direction follows the corner each time the dock is switched to roll-out

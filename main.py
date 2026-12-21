@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20j"
+BUILD = "2026-12-21a"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -112,9 +112,11 @@ DOCK_DEFAULTS = {
     "backdropTransparency": 8, # % (0 = solid)
     "dockUniform": False,      # vertical column: all buttons as wide as the widest
     "dockStroke": False,       # outline round each button, in the icons' colour
-    "tabShow": False,          # roll-out: a visible button ("tab") on the hover spot
-    "tabIcon": "arrow",        # what the tab shows: arrow (the roll-out direction) | name | none
-    "tabName": "",             # the tab's text when tabIcon is "name"
+    "tabShow": False,          # roll-out: "Visible Rollout Button" ("tab") on the hover spot
+    "tabIcon": "arrow",        # what the tab shows: arrow (the roll-out direction) | dock (its name) | none | name (custom text)
+    "tabName": "",             # the tab's custom text (tabIcon "name")
+    "tabShade": "dark",        # the tab's own tint: dark | light
+    "tabOpacity": 60,          # the tab's own opacity in %
     "rollClick": False,        # roll-out with a visible tab: only a click on the tab rolls the dock out
 }
 DOCK_KEYS = tuple(DOCK_DEFAULTS)

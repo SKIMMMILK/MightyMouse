@@ -499,8 +499,11 @@ const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
   dockMode: "always", dockAnchor: "topRight", dockX: SIDE_EDGE_DEFAULT.topRight, dockY: TOP_BOTTOM_DEFAULT.topRight,
   rollDir: "down", rollDelay: 1000, zoneW: 120, zoneH: 40, showZone: false, dockName: "", dockVertical: false,
   dockAlign: "start", dockScale: 100, dockGap: 0, dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8,
-  dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", rollClick: false,
+  dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", tabShade: "dark", tabOpacity: 60, rollClick: false,
 };
+// Button Opacity's default mark for a roll-out dock (its buttons only show while rolled out, so they are made
+// visible by default there); always-visible docks: DOCK_DEFAULTS.buttonOpacity (0).
+const ROLLOUT_BUTTON_OPACITY = 80;
 // The dock a fresh install starts with (also in main.py): bottom left, Home, Library, Quick Access, Keyboard.
 const MAIN_DOCK: DockCfg = {
   ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "light", buttonOpacity: 0,
@@ -583,9 +586,11 @@ type DockCfg = {
   dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
   dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
   // roll-out only (20j): a visible button ("tab") on the hover spot, shaped by the spot's width and height
-  tabShow: boolean;
-  tabIcon: "arrow" | "name" | "none"; // the roll-out direction's arrow, the tab's own text, or nothing
-  tabName: string; // the tab's text (tabIcon "name")
+  tabShow: boolean; // "Visible Rollout Button"
+  tabIcon: "arrow" | "dock" | "none" | "name"; // the roll-out direction's arrow, the dock's name, blank, custom text
+  tabName: string; // the custom text (tabIcon "name")
+  tabShade: "dark" | "light"; // "Rollout Button Tint" (its own, apart from the dock's buttons and backdrop)
+  tabOpacity: number; // "Rollout Button Opacity" in % (as Button Opacity)
   rollClick: boolean; // "Roll Out Requires Click" (only with a visible tab): hovering the tab does not roll out
 };
 const MAX_DOCKS = 4;
@@ -869,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20j";
+const BUILD = "2026-12-21a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -3221,8 +3226,10 @@ function sharedInterval(win: Window, ms: number, fn: () => void): () => void {
 // keeps its own state, so a part can be found, read and changed on its own.
 type PanelRef = { readonly current: HTMLDivElement | null };
 
-// Docks just switched to roll-out in the panel: they show their roll-out once (see useDockRollOut's `hold`).
+// Docks just switched to roll-out in the panel: they show their roll-out once (see useDockRollOut's `hold`),
+// after staying rolled in for ROLLOUT_PREVIEW_WAIT ms, so the roll-out is easy to see.
 const rollOutPreview = new Set<string>();
+const ROLLOUT_PREVIEW_WAIT = 500;
 
 // Roll-out ("hover") mode: open while the pointer is in the hot zone or on the dock, closed again
 // rollDelay ms after it leaves. With a visible tab and "Roll Out Requires Click" (20j), only clicking the tab
@@ -3249,7 +3256,7 @@ function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index
     const t = win.setTimeout(() => {
       setHold(false);
       setO(true); // rolls back by the usual rule once the pointer moves away from the spot and the dock
-    }, 80);
+    }, ROLLOUT_PREVIEW_WAIT);
     return () => {
       win.clearTimeout(t);
       setHold(false);
@@ -3607,6 +3614,16 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     "--ma-h": `${bH}px`, // button height, in whole screen pixels
   } as unknown as CSSProperties;
 
+  // the rollout button's own tint and opacity (same colours and hover rule as the dock's buttons)
+  const tabDark = s.tabShade === "dark";
+  const tabRgb = tabDark ? "0,0,0" : "120,126,138";
+  const tabA = Math.max(0, Math.min(100, s.tabOpacity)) / 100;
+  const tabHv = tabA + (tabDark ? 0.25 : 0.2);
+  const tabVars = {
+    "--ma-bg": `rgba(${tabRgb},${tabA.toFixed(2)})`,
+    "--ma-hv": tabHv <= 1 ? `rgba(${tabRgb},${tabHv.toFixed(2)})` : tabDark ? "rgb(46,50,58)" : "rgb(150,156,168)",
+  };
+
   const vertical = s.dockVertical;
   const cross = s.dockAlign === "end" ? "flex-end" : s.dockAlign === "center" ? "center" : "flex-start";
   let style: CSSProperties = {
@@ -3745,8 +3762,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           style={
             {
               ...vars,
-              "--ma-bg": `rgba(${rgb},${Math.max(bgA, dark ? 0.55 : 0.5).toFixed(2)})`,
-              "--ma-hv": `rgba(${rgb},${Math.min(1, Math.max(bgA, dark ? 0.55 : 0.5) + 0.2).toFixed(2)})`,
+              ...tabVars,
               position: "fixed",
               left: px(L.zl),
               top: px(L.zt),
@@ -3764,9 +3780,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           <span className="ma-in" style={{ fontSize: 13, padding: "0 6px" }}>
             {s.tabIcon === "arrow"
               ? glyph(<path d={{ down: "M6 9l6 6 6-6", up: "M6 15l6-6 6 6", right: "M9 6l6 6-6 6", left: "M15 6l-6 6 6 6" }[s.rollDir]} strokeWidth={2.4} />)
-              : s.tabIcon === "name"
-                ? s.tabName.trim() || dockLabel(s, index)
-                : null}
+              : s.tabIcon === "dock"
+                ? dockLabel(s, index)
+                : s.tabIcon === "name"
+                  ? s.tabName.trim()
+                  : null}
           </span>
         </button>
       )}
@@ -4804,10 +4822,6 @@ const CloserButton: FC<{ label: string; onClick: () => void; bottomSeparator?: s
   </PanelSectionRow>
 );
 const CollapseAllButton: FC = () => (useAnyOpen() ? <CloserButton label="Collapse All Sections" onClick={() => collapseAll()} /> : null);
-// "Collapse <dock> Section" at the end of a dock: only while one of its groups (Dock Location, Dock Appearance,
-// Custom Buttons; their ids start with `prefix`) is open, as that is when the dock's settings get long.
-const DockCloser: FC<{ prefix: string; label: string; bottomSeparator?: string }> = ({ prefix, label, bottomSeparator }) =>
-  useAnyOpen((k) => k.startsWith(prefix)) ? <CollapseGroupButton label={label} bottomSeparator={bottomSeparator} /> : null;
 // While things above `el` shrink (siblings closing) for `ms`, the panel moves up naturally, but `el` never goes
 // higher than two of its own heights below the top of its scrolling area: there it stops (its scrolling container is
 // scrolled back by the rest). So a group opened under a long open one ends with its bar near the top, with the bar
@@ -4896,7 +4910,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, AdvToggle, SectionCloserButton].includes(type as never)) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, TickSlider, AdvToggle, SectionCloserButton].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -5384,8 +5398,9 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
               </Collapsible>
-              {/* Simple view (20j): Button Tint, Button Opacity, Dock Backdrop and its Dock Tint. "Advanced Appearance
-                  Settings" adds Dock Opacity and everything else; the roll-out options come last. */}
+              {/* Simple view (20k): Button Tint, Button Opacity, Apply a Stroke Around Buttons, Dock Backdrop and its
+                  Backdrop Tint. "Advanced Appearance Settings" adds Backdrop Opacity and everything else; the roll-out
+                  options come last. */}
               <Collapsible title="Dock Appearance" id={`${idp}app`} nested closes={[`${idp}loc`, `${idp}custom`]}>
                 <PanelSectionRow>
                   <BelowDropdown
@@ -5399,16 +5414,24 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
+                  {/* the default mark (and reset) is 80 for a roll-out dock (its buttons show only while rolled out),
+                      0 otherwise; switching to roll-out does not move the slider itself */}
                   <TickSlider
-                    tick={DOCK_DEFAULTS.buttonOpacity}
+                    tick={hover ? ROLLOUT_BUTTON_OPACITY : DOCK_DEFAULTS.buttonOpacity}
                     label="Button Opacity"
-                    description="0 = see-through until you hover over them (like Steam's own taskbar buttons), 100 = solid"
                     value={s.buttonOpacity}
                     min={0}
                     max={100}
                     step={5}
                     showValue
                     onChange={(v) => upd({ buttonOpacity: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <ToggleField
+                    label="Apply a Stroke Around Buttons"
+                    checked={s.dockStroke}
+                    onChange={(v) => upd({ dockStroke: v })}
                   />
                 </PanelSectionRow>
                 <PanelSectionRow>
@@ -5422,7 +5445,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 {s.dockBackdrop && (
                   <PanelSectionRow>
                     <BelowDropdown
-                      label="Dock Tint"
+                      label="Backdrop Tint"
                       rgOptions={[
                         { data: "dark", label: "Dark" },
                         { data: "light", label: "Light" },
@@ -5437,7 +5460,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     {/* the backdrop's opacity; stored as transparency (backdropTransparency), shown flipped */}
                     <TickSlider
                       tick={100 - DOCK_DEFAULTS.backdropTransparency}
-                      label="Dock Opacity"
+                      label="Backdrop Opacity"
                       value={100 - s.backdropTransparency}
                       min={0}
                       max={100}
@@ -5512,13 +5535,6 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                       />
                     </PanelSectionRow>
                     <PanelSectionRow>
-                      <ToggleField
-                        label="Apply a Stroke Around Button"
-                        checked={s.dockStroke}
-                        onChange={(v) => upd({ dockStroke: v })}
-                      />
-                    </PanelSectionRow>
-                    <PanelSectionRow>
                       <BelowDropdown
                         label="Dock Rolls Out or Always On"
                         rgOptions={[
@@ -5588,8 +5604,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                         </PanelSectionRow>
                         <PanelSectionRow>
                           <ToggleField
-                            label="Show a Button on the Hover Spot"
-                            description="A visible tab the dock rolls out from, as big as the hover spot"
+                            label="Visible Rollout Button"
+                            description="A button on the hover spot that the dock rolls out from, as big as the spot"
                             checked={s.tabShow}
                             onChange={(v) => upd({ tabShow: v })}
                           />
@@ -5598,11 +5614,12 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                           <>
                             <PanelSectionRow>
                               <BelowDropdown
-                                label="Tab Shows"
+                                label="Rollout Button Shows"
                                 rgOptions={[
                                   { data: "arrow", label: "Arrow (Roll Out Direction)" },
-                                  { data: "name", label: "A Name" },
-                                  { data: "none", label: "Nothing" },
+                                  { data: "dock", label: "Dock Name" },
+                                  { data: "none", label: "Blank" },
+                                  { data: "name", label: "Custom Text" },
                                 ]}
                                 selectedOption={s.tabIcon}
                                 onChange={(o) => upd({ tabIcon: o.data })}
@@ -5611,16 +5628,40 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                             {s.tabIcon === "name" && (
                               <PanelSectionRow>
                                 <TextField
-                                  label="Tab Name"
+                                  label="Custom Text"
                                   value={s.tabName}
                                   onChange={(e) => upd({ tabName: e.target.value.slice(0, DOCK_NAME_MAX) })}
                                 />
                               </PanelSectionRow>
                             )}
+                            {/* the rollout button's own look, apart from the dock's buttons and backdrop */}
+                            <PanelSectionRow>
+                              <BelowDropdown
+                                label="Rollout Button Tint"
+                                rgOptions={[
+                                  { data: "dark", label: "Dark" },
+                                  { data: "light", label: "Light" },
+                                ]}
+                                selectedOption={s.tabShade}
+                                onChange={(o) => upd({ tabShade: o.data })}
+                              />
+                            </PanelSectionRow>
+                            <PanelSectionRow>
+                              <TickSlider
+                                tick={DOCK_DEFAULTS.tabOpacity}
+                                label="Rollout Button Opacity"
+                                value={s.tabOpacity}
+                                min={0}
+                                max={100}
+                                step={5}
+                                showValue
+                                onChange={(v) => upd({ tabOpacity: v })}
+                              />
+                            </PanelSectionRow>
                             <PanelSectionRow>
                               <ToggleField
                                 label="Roll Out Requires Click"
-                                description="Hovering the tab does nothing; click it to roll the dock out"
+                                description="Hovering the rollout button does nothing; click it to roll the dock out"
                                 checked={s.rollClick}
                                 onChange={(v) => upd({ rollClick: v })}
                               />
@@ -5994,7 +6035,6 @@ const Content: FC = () => {
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i} />
-            <DockCloser prefix={`dock-${d.id}-`} label={`Collapse ${dockLabel(d, i)} Section`} />
           </Collapsible>
         ))}
         {s.docks.length < MAX_DOCKS && (
