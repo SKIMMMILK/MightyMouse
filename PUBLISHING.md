@@ -6,19 +6,18 @@ decky-plugin-template README.
 ## One-time setup
 1. (Done) Author name and GitHub user name are filled in `LICENSE`, `package.json` and `plugin.json`.
 2. (Done) Public GitHub repository: SKIMMMILK/MightyMouse. Branches: `main` (stable), `dev` (test builds).
-3. **To do:** commit `pnpm-lock.yaml` (made by `pnpm i`). The release workflow installs with
-   `--frozen-lockfile` and fails without it.
+3. **To do:** commit `pnpm-lock.yaml` (made by `pnpm i`), then switch the release workflow back to
+   `pnpm install --frozen-lockfile` so every release builds with exactly the same packages.
 4. **To do:** add a screenshot as `assets/screenshot.jpg`; `plugin.json` already points the store image there.
-5. **To do:** decide how releases are triggered. The workflow (`.github/workflows/release.yml`) runs when a
-   `v*` tag is pushed; pushing tags from the development workspace has been failing, so making
-   "Publish release" on GitHub trigger the build (`on: release: types: [published]`) may be simpler.
+5. (Done, 20i) Releases are made by publishing a release on GitHub (the workflow runs on `release: published`,
+   builds the ZIP and attaches it). Test builds: tag `v<version>-test.N`, marked as a pre-release.
 
 ## Every release
 0. Run the tests, benchmark and type check (`dev/README.md`); compare the benchmark with `ARCHITECTURE.md`.
 1. Set `version` in `package.json` (e.g. 1.0.1) and update `CHANGELOG.md` / `RELEASE_NOTES.md`.
 2. Set `BUILD` in `src/index.tsx` and `main.py` to the same text.
-3. Push a tag `v` + version (`v1.0.1`). The GitHub Action builds the ZIP and makes the release.
-   Use `v1.1.0-rc.1` style tags for test (pre-)releases.
+3. Publish a release on GitHub with a new tag `v` + version (`v1.0.1`), text from `RELEASE_NOTES.md`. The
+   GitHub Action builds the ZIP and attaches it. Use `v1.1.0-rc.1` style tags, marked pre-release, for tests.
 4. Install that ZIP on a real device through Decky's Developer settings; test updating from the
    previous version and uninstalling (nothing should be left in ~/homebrew/settings, logs, data).
 5. Check the Quick Access panel works with a controller alone.

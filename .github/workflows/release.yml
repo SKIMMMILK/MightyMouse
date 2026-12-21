@@ -1,13 +1,15 @@
 # Builds the plugin and attaches the installable ZIP to a GitHub release.
-# HOW TO USE: bump "version" in package.json, commit, then push a tag with the same number,
-# e.g.  git tag v1.0.0 && git push origin v1.0.0   (a tag like v1.1.0-rc.1 makes a pre-release).
+# HOW TO USE: set "version" in package.json, then publish a release on GitHub (Releases -> Draft a new release)
+# with a new tag "v" + that version (v1.0.0), or "v" + version + "-" + anything for a test build (v1.0.0-test.1;
+# tick "Set as a pre-release"). Pick the branch to build from as the tag's target. Publishing starts this
+# workflow, which builds the ZIP and attaches it to that release (the release's own text is kept).
 # The ZIP layout follows the Decky plugin template: <folder>/dist/index.js, package.json,
 # plugin.json, main.py, README.md, LICENSE. GitHub shows each asset's SHA-256 on the release page.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -25,24 +27,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
 
       - name: Check the tag matches package.json
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           VER="$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$VER" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $VER"; exit 1
-          fi
+          case "$TAG" in
+            "$VER"|"$VER"-*) ;;
+            *) echo "Tag $GITHUB_REF_NAME does not match package.json version $VER"; exit 1 ;;
+          esac
 
       - name: Build
         run: |
-          pnpm install --frozen-lockfile
+          # (no pnpm-lock.yaml in the repository yet: use --frozen-lockfile once one is committed)
+          pnpm install --no-frozen-lockfile
           pnpm build
 
       - name: Package
         run: |
-          VER="$(node -p "require('./package.json').version")"
+          VER="${GITHUB_REF_NAME#v}"
           DIR=mighty-mouse
           mkdir -p "pkg/$DIR"
           cp -r dist package.json plugin.json main.py README.md LICENSE "pkg/$DIR/"
@@ -52,6 +55,3 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: Mighty-Mouse-*.zip
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: false
-          body_path: RELEASE_NOTES.md
