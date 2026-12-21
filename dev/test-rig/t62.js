@@ -50,7 +50,11 @@ const { chromium } = require("playwright");
   console.log("Dock 1 shut with its bar and opened again:", await inner());
   await click("Dock Appearance"); await p.waitForTimeout(450);
   console.log("Dock Appearance opened again: advanced settings", (await has("Hide Advanced Appearance Settings")) ? "still shown" : "hidden");
-  await click("Collapse All Dock Sections"); await p.waitForTimeout(500); await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(500);
+  await click("Collapse All Dock Sections"); await p.waitForTimeout(500);
+  // (20j) it shuts the Dock section too, back to its title
+  console.log("after Collapse All Dock Sections: Dock section", await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]') ? "shut" : "open"));
+  await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
+  await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(500);
   console.log("after Collapse All Dock Sections, Dock 1 opened again:", await inner());
   await click("Custom Buttons"); await p.waitForTimeout(450);
   console.log("Custom Buttons opened:", await inner());

@@ -40,7 +40,7 @@ const { chromium } = require("playwright");
   const empty = () => p.evaluate(() => { const e = document.querySelector(".ma-empty"); if (!e) return "none"; const r = e.getBoundingClientRect(); return `"${e.textContent}" breathing=${e.classList.contains("ma-breathe")} at ${Math.round(r.left)},${Math.round(r.top)} (dock ${e.parentElement.getAttribute("data-ma-dock")})`; });
   console.log("empty dock, settings not hovered:", await empty());
   await p.evaluate(() => window.__openBar("Dock 3")); await p.waitForTimeout(450);
-  const hoverOn = (on) => p.evaluate(([on]) => { const l = Array.from(document.querySelectorAll("#content [data-label='Show this Dock']"))[2]; let el = l; for (let i = 0; i < 6 && el; i++) el = el.parentElement; l.dispatchEvent(new MouseEvent(on ? "mouseover" : "mouseout", { bubbles: true })); }, [on]);
+  const hoverOn = (on) => p.evaluate(([on]) => { const l = Array.from(document.querySelectorAll("#content [data-label='Show this Dock']"))[0]; /* (20j) only Dock 3's section is open */ let el = l; for (let i = 0; i < 6 && el; i++) el = el.parentElement; l.dispatchEvent(new MouseEvent(on ? "mouseover" : "mouseout", { bubbles: true })); }, [on]);
   await hoverOn(true); await p.waitForTimeout(300);
   console.log("empty dock, its settings hovered:", await empty());
   await hoverOn(false); await p.waitForTimeout(1400);

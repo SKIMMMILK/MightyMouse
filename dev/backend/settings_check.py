@@ -46,4 +46,17 @@ o = load({**old_all_on, "qamButton": False, "dockName": "Mine", "extraDocks": [e
 check("old file with docks 2-4: same docks, same order, switch kept", ([x["dockName"] for x in o["docks"]], buttons(o["docks"][0]), buttons(o["docks"][1]), o["docksAll"]), (["Mine", "Media"], ["osk", "scroll-left", "scroll-right"], ["PLAYPAUSE"], False))
 o = load({"dockArrows": True, "customButtons": [{"id": "e", "label": "", "keys": ["ESC"]}]})
 check("very old file: built-in scroll buttons become the first buttons", buttons(o["docks"][0]), ["qam", "osk", "scroll-left", "scroll-right", "ESC"])
+
+# 20j: Button Opacity replaces "Button Shape Only on Hover" and "Button Tint Intensity"
+pre20j = [dict(id="g", dockGhost=True, dockIntensity=80, dockShade="dark"),
+          dict(id="d", dockGhost=False, dockIntensity=50, dockShade="dark"),
+          dict(id="l", dockGhost=False, dockIntensity=50, dockShade="light")]
+o = load({**fresh, "docks": pre20j})["docks"]
+check("20j: shape only on hover -> opacity 0; dark 50 -> 40; light 50 -> 34; old keys gone",
+      ([x["buttonOpacity"] for x in o], sorted({k for x in o for k in x if k in ("dockGhost", "dockIntensity")})), ([0, 40, 34], []))
+check("20j: fresh install's dock is see-through until hovered, no tab", (d["buttonOpacity"], d["tabShow"], d["rollClick"]), (0, False, False))
+async def reset_check():
+    p = await start({**fresh, "arrows": False, "docks": pre20j})
+    return await p.reset_settings()
+check("20j: Reset All Settings gives a fresh install's settings", asyncio.run(reset_check()), fresh)
 print("ALL PASSED" if not fails else f"{fails} FAILED"); sys.exit(1 if fails else 0)

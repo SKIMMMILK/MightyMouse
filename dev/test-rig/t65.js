@@ -18,7 +18,7 @@ const { chromium } = require("playwright");
   console.log("templates:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#ctxmenu .ctx-item")).map((x) => x.textContent))));
   await pickMenu("Default Dock"); await p.waitForTimeout(250); await pickMenu("Bottom Left"); await p.waitForTimeout(400);
   await clickBtn("Add Another Dock"); await p.waitForTimeout(300); await pickMenu("Default Dock"); await p.waitForTimeout(250); await pickMenu("Top Left"); await p.waitForTimeout(400);
-  const saved = await p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks.slice(1).map((d) => `${d.dockName} @${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade} ${d.dockIntensity}% ${d.dockMode}: ` + d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")));
+  const saved = await p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks.slice(1).map((d) => `${d.dockName} @${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade} opacity ${d.buttonOpacity} ${d.dockMode}: ` + d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")));
   console.log("made:", JSON.stringify(saved));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();

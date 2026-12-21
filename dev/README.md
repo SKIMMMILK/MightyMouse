@@ -117,6 +117,7 @@ Older tests are named by number only; the label in brackets is the build round t
 | t65 | [20b] row-scroll chevrons drawn and centred; the Default Dock template makes a dock like a fresh install's (named Default Dock when a Main Dock exists) |
 | t66 | [20c] every button keeps the dock's button height with oversized content (cut off at its edges); brightness buttons 40 px |
 | t68 | [20g] every main section's switch: off keeps title, switch and description, hides the bar and contents, saves only the switch; Mouse Navigation back on restores its rows; [20h] one main section open at a time, Light Up on Hover in the clock section, chord rows directly in their section, divider after Open in Web Pages Too (only there), titles copy the Help title's look |
+| t69 | [20j] roll-out tab (size, look, arrow / name / nothing, Roll Out Requires Click: hover does nothing, click rolls out, leaving rolls back), roll-out shown once when switching, whole dock breathing in its settings (one button in Custom Buttons), Add a Custom Button opens the Action menu first (closing adds nothing), Mouse Navigation's Collapse This Section shuts the section, one line after the keyboard section, plus icons, Reset All Settings asks first |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

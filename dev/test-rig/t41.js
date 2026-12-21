@@ -26,7 +26,7 @@ const run = async (init, steps) => {
       }
       return { title1, title2, list2 };
     },
-    docks: () => p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks.slice(1).map((d) => `${d.dockName || "(unnamed)"} ${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade}/${d.dockIntensity} ghost=${d.dockGhost} vert=${d.dockVertical} size=${d.dockScale} qam=${d.qamButton} osk=${d.dockOsk} [${d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")}]`)),
+    docks: () => p.evaluate(() => (window.__calls || []).filter((c) => c[0] === "set_settings" && c[1][0].docks).pop()[1][0].docks.slice(1).map((d) => `${d.dockName || "(unnamed)"} ${d.dockAnchor} ${d.dockX},${d.dockY} ${d.dockShade} opacity=${d.buttonOpacity ?? (d.dockGhost !== false ? 0 : "old " + d.dockIntensity)} vert=${d.dockVertical} size=${d.dockScale} qam=${d.qamButton} osk=${d.dockOsk} [${d.customButtons.map((x) => x.action || x.keys.join("+")).join(",")}]`)),
     move: (i, y) => p.evaluate(([i, y]) => { window.__plugin; }, [i, y]),
   };
   await steps(p, api);

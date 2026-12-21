@@ -24,3 +24,8 @@ export const showContextMenu = (children, target) => {
   window.__menuTarget = target && target.textContent; window.__closeMenu = () => root.unmount();
 };
 export const Toggle = (p) => React.createElement("button", { className: "tgl", "aria-pressed": String(!!p.value), onClick: () => p.onChange && p.onChange(!p.value) });
+export const ConfirmModal = (p) => React.createElement("div", { className: "modal" }, React.createElement("div", { className: "modal-title" }, p.strTitle), React.createElement("div", { className: "modal-desc" }, p.strDescription), React.createElement("button", { className: "modal-ok", onClick: () => { p.onOK && p.onOK(); window.__closeModal && window.__closeModal(); } }, p.strOKButtonText || "OK"), React.createElement("button", { className: "modal-cancel", onClick: () => { p.onCancel && p.onCancel(); window.__closeModal && window.__closeModal(); } }, p.strCancelButtonText || "Cancel"));
+export const showModal = (el) => {
+  let host = document.getElementById("modalhost"); if (!host) { host = document.createElement("div"); host.id = "modalhost"; document.body.appendChild(host); }
+  const { createRoot } = window.__R; const root = createRoot(host); root.render(el); window.__closeModal = () => root.unmount();
+};

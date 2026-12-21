@@ -2,7 +2,7 @@ const listeners = {};
 // Test settings may describe docks the old way (the first dock's options at the top level, with its built-in
 // Quick Access / keyboard / scroll buttons, and "extraDocks"); turn them into the dock list as main.py does
 // for old settings files (_docks_from_old), so older tests keep setting up the same docks.
-const DOCK_KEYS = ["dockEnabled", "customButtons", "dockGhost", "dockShade", "dockIntensity", "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap", "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform", "dockStroke"];
+const DOCK_KEYS = ["dockEnabled", "customButtons", "dockGhost", "dockShade", "dockIntensity", "buttonOpacity", "dockMode", "dockAnchor", "dockX", "dockY", "rollDir", "rollDelay", "zoneW", "zoneH", "showZone", "dockName", "dockVertical", "dockAlign", "dockScale", "dockGap", "dockBackdrop", "backdropShade", "backdropTransparency", "dockUniform", "dockStroke"];
 const OLD_ONLY = ["dockArrows", "qamButton", "dockOsk", "extraDocks"];
 function toDocks(s) {
   if (!s || "docks" in s || ![...DOCK_KEYS, ...OLD_ONLY].some((k) => k in s)) return s || {};

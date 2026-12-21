@@ -495,15 +495,15 @@ const SIDE_EDGE_DEFAULT: Record<Anchor, number> = { topLeft: 310, bottomLeft: 24
 const NEW_DOCK_STEP = 40;
 // Options a dock starts with (and that fill in any option a saved dock lacks).
 const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
-  dockEnabled: true, customButtons: [], dockGhost: true, dockShade: "light", dockIntensity: 50,
+  dockEnabled: true, customButtons: [], dockShade: "light", buttonOpacity: 0,
   dockMode: "always", dockAnchor: "topRight", dockX: SIDE_EDGE_DEFAULT.topRight, dockY: TOP_BOTTOM_DEFAULT.topRight,
   rollDir: "down", rollDelay: 1000, zoneW: 120, zoneH: 40, showZone: false, dockName: "", dockVertical: false,
   dockAlign: "start", dockScale: 100, dockGap: 0, dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8,
-  dockUniform: false, dockStroke: false,
+  dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", rollClick: false,
 };
 // The dock a fresh install starts with (also in main.py): bottom left, Home, Library, Quick Access, Keyboard.
 const MAIN_DOCK: DockCfg = {
-  ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "light", dockIntensity: 5,
+  ...DOCK_DEFAULTS, id: "main", dockName: "Main Dock", dockShade: "light", buttonOpacity: 0,
   dockAnchor: "bottomLeft", dockX: SIDE_EDGE_DEFAULT.bottomLeft, dockY: TOP_BOTTOM_DEFAULT.bottomLeft,
   customButtons: ["home", "library", "qam", "osk"].map((action) => ({ id: action, label: "", keys: [], action })),
 };
@@ -536,6 +536,7 @@ const DEFAULTS: Settings = {
 
 // Backend calls (see main.py). Each name matches a method of class Plugin there.
 const getSettings = callable<[], Settings>("get_settings");
+const resetSettingsCall = callable<[], Settings>("reset_settings");
 const getPluginName = callable<[], string>("get_plugin_name");
 const pressKeys = callable<[keys: string[]], boolean>("press_keys");
 const setSettings = callable<[settings: Partial<Settings>], Settings>("set_settings");
@@ -557,9 +558,11 @@ type DockCfg = {
   id: string; // stable, unique among the docks (React keys, breathing / peeking, remembered panel state)
   dockEnabled: boolean; // "Show this Dock"
   customButtons: CustomButton[]; // the dock's buttons (key presses or Steam shortcuts), in order
-  dockGhost: boolean; // dock buttons only show their shape on hover
   dockShade: "dark" | "light"; // "Button Tint" (the same with or without the backdrop)
-  dockIntensity: number; // 0-100
+  // "Button Opacity" (20j): % opacity of the button shapes, 0 = see-through until hovered, 100 = solid; hovering
+  // always makes a shape stronger. Replaced "Button Shape Only on Hover" (dockGhost) and "Button Tint Intensity"
+  // (dockIntensity), see opacityFromOld.
+  buttonOpacity: number;
   dockMode: "always" | "hover";
   dockAnchor: Anchor;
   dockX: number;
@@ -579,14 +582,30 @@ type DockCfg = {
   backdropTransparency: number; // in % (0 = solid); the panel shows it flipped, as "Backdrop Opacity" (100 - this)
   dockUniform: boolean; // "All Buttons Uniform Width" (vertical column): every button as wide as the widest
   dockStroke: boolean; // "Apply a Stroke Around Button": an outline round each button, in the icons' colour
+  // roll-out only (20j): a visible button ("tab") on the hover spot, shaped by the spot's width and height
+  tabShow: boolean;
+  tabIcon: "arrow" | "name" | "none"; // the roll-out direction's arrow, the tab's own text, or nothing
+  tabName: string; // the tab's text (tabIcon "name")
+  rollClick: boolean; // "Roll Out Requires Click" (only with a visible tab): hovering the tab does not roll out
 };
 const MAX_DOCKS = 4;
 const MAX_CUSTOM_BUTTONS = 20;
 // The options of dock number `index` (0 = the first in the list), or null if there is no such dock.
 function dockCfg(s: Settings, index: number): DockCfg | null {
-  const d = s.docks[index];
-  // a dock saved before a newer option existed gets that option's default
-  return d ? ({ ...DOCK_DEFAULTS, ...d } as DockCfg) : null;
+  const d = s.docks[index] as DockCfg & { dockGhost?: boolean; dockIntensity?: number };
+  if (!d) return null;
+  // a dock saved before a newer option existed gets that option's default (main.py does the same on loading)
+  const c = { ...DOCK_DEFAULTS, ...d } as DockCfg;
+  if (d.buttonOpacity === undefined && (d.dockGhost !== undefined || d.dockIntensity !== undefined)) c.buttonOpacity = opacityFromOld(d);
+  return c;
+}
+// Button Opacity for a dock described the pre-20j way (as main.py's _opacity_from_old): see-through until hovered
+// = 0, else about the old look (dark shape: black at 0.8 x intensity; light: white at 0.32 x intensity, now a grey
+// that is solid at 100).
+function opacityFromOld(d: { dockGhost?: boolean; dockIntensity?: number; dockShade?: string }): number {
+  if (d.dockGhost !== false) return 0;
+  const k = typeof d.dockIntensity === "number" ? d.dockIntensity : 50;
+  return Math.max(0, Math.min(100, Math.round(k * (d.dockShade === "dark" ? 0.8 : 0.68))));
 }
 // The name shown for a dock: the user's, else "Dock N" (its place in the list). Dock names are at most 17
 // characters, so they fit the panel's bars and "Collapse ... Section" buttons.
@@ -633,8 +652,14 @@ function copyDock(index: number) {
     dockY: freeDockY(src.dockAnchor, src.dockX, Math.min(src.dockY + NEW_DOCK_STEP, 200)),
     customButtons: src.customButtons.map((b) => ({ ...b, id: newId() })).slice(0, MAX_CUSTOM_BUTTONS),
   };
-  openGroups.add(`dock-${d.id}`);
+  openNewDock(d.id);
   update({ docks: [...current.docks, d] });
+}
+
+// A new dock's section opens, and (one dock section open at a time) every other dock section shuts.
+function openNewDock(id: string) {
+  collapseAll((k) => current.docks.some((x) => k === `dock-${x.id}`));
+  openGroups.add(`dock-${id}`);
 }
 
 // Ready-made docks offered by "Add another Dock". The template's name becomes the dock's name; its
@@ -717,10 +742,10 @@ const dockChoices = () => current.docks.map((d, i) => ({ index: i, label: dockLa
 // After a template is chosen: "Location", the four corners (in the Dock Corner list's order).
 const LOCATION_TITLE = "Location";
 const CORNERS: { data: Anchor; label: string }[] = [
-  { data: "topRight", label: "Top Right" },
   { data: "topLeft", label: "Top Left" },
-  { data: "bottomRight", label: "Bottom Right" },
+  { data: "topRight", label: "Top Right" },
   { data: "bottomLeft", label: "Bottom Left" },
+  { data: "bottomRight", label: "Bottom Right" },
 ];
 // Opens a second menu a moment after the first one closes on selection.
 const thenMenu = (target: EventTarget | undefined, title: string, items: { label: string; run: () => void }[]) => () =>
@@ -751,7 +776,7 @@ function addDock(t: DockTemplate, corner: Anchor) {
     keys: Array.isArray(x) ? x : [],
     ...(Array.isArray(x) ? {} : { action: x }),
   }));
-  openGroups.add(`dock-${d.id}`);
+  openNewDock(d.id);
   update({ docks: [...current.docks, d] });
 }
 
@@ -844,7 +869,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-20i";
+const BUILD = "2026-12-20j";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2853,7 +2878,6 @@ const CSS = `
 .ma-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;
   border-radius:inherit;white-space:nowrap}
 .ma-hl{background:var(--ma-hv);opacity:0}
-.ma-ghost .ma-bgl{background:transparent}
 .ma-btn:hover>.ma-hl,.ma-btn[data-hot]>.ma-hl{opacity:1}
 .ma-btn:hover>.ma-bgl,.ma-btn[data-hot]>.ma-bgl{opacity:0}
 .ma-custom{font-size:13px;white-space:nowrap}
@@ -3197,12 +3221,40 @@ function sharedInterval(win: Window, ms: number, fn: () => void): () => void {
 // keeps its own state, so a part can be found, read and changed on its own.
 type PanelRef = { readonly current: HTMLDivElement | null };
 
+// Docks just switched to roll-out in the panel: they show their roll-out once (see useDockRollOut's `hold`).
+const rollOutPreview = new Set<string>();
+
 // Roll-out ("hover") mode: open while the pointer is in the hot zone or on the dock, closed again
-// rollDelay ms after it leaves. Returns whether the dock is rolled out.
-function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index: number, panelRef: PanelRef): boolean {
+// rollDelay ms after it leaves. With a visible tab and "Roll Out Requires Click" (20j), only clicking the tab
+// rolls it out (and clicking again rolls it back); it rolls back the same way, once the pointer has left the
+// tab and the dock for rollDelay ms.
+// Returns: open (rolled out), hold (true for a moment after switching to roll-out, so the dock is drawn rolled
+// in first and its roll-out shows), and tabClick (for the tab's onClick).
+function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index: number, panelRef: PanelRef) {
   const [open, setOpen] = useState(false);
+  const [hold, setHold] = useState(false);
   const openRef = useRef(false);
   const timer = useRef(0);
+  const setO = (v: boolean) => {
+    openRef.current = v;
+    setOpen(v);
+  };
+  // just switched to roll-out in the panel: drawn rolled in for a moment, then rolled out (the usual
+  // transition), so it does not seem to jump to its new place
+  useSafeEffect(() => {
+    const id = current.docks[index]?.id;
+    if (!win || !hover || !id || !rollOutPreview.has(id)) return undefined;
+    rollOutPreview.delete(id);
+    setHold(true);
+    const t = win.setTimeout(() => {
+      setHold(false);
+      setO(true); // rolls back by the usual rule once the pointer moves away from the spot and the dock
+    }, 80);
+    return () => {
+      win.clearTimeout(t);
+      setHold(false);
+    };
+  }, [hover, win, index]);
   // Hover mode: the hot zone is detected from pointer position (the zone itself
   // never captures clicks), and rolls back up after the pointer has been away a while.
   useSafeEffect(() => {
@@ -3211,10 +3263,6 @@ function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index
       setOpen(false);
       return;
     }
-    const setO = (v: boolean) => {
-      openRef.current = v;
-      setOpen(v);
-    };
     const stop = () => {
       if (timer.current) {
         win.clearTimeout(timer.current);
@@ -3228,7 +3276,8 @@ function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index
         e.clientX >= L.zl - 4 && e.clientX <= L.zr + 4 && e.clientY >= L.zt - 4 && e.clientY <= L.zb + 4;
       const t = e.target as Node | null;
       const inPanel = !!t && !!panelRef.current && panelRef.current.contains(t);
-      if (inZone || inPanel) {
+      const byClick = st.tabShow && st.rollClick; // only a click on the tab rolls it out
+      if (inPanel || (inZone && (openRef.current || !byClick))) {
         stop();
         if (!openRef.current) setO(true);
       } else if (openRef.current && !timer.current) {
@@ -3244,7 +3293,16 @@ function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index
       stop();
     };
   }, [doc, win, hover, index]);
-  return open;
+  // the tab: with "Roll Out Requires Click" a click rolls out or back; otherwise it only rolls out
+  const tabClick = () => {
+    const st = dockCfg(current, index) ?? NO_DOCK;
+    if (timer.current && win) {
+      win.clearTimeout(timer.current);
+      timer.current = 0;
+    }
+    setO(st.rollClick ? !openRef.current : true);
+  };
+  return { open, hold, tabClick };
 }
 
 function useYieldToSteamBar(doc: Document, win: Window | null, enabled: boolean, index: number, panelRef: PanelRef) {
@@ -3513,7 +3571,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   }, [needIcons, win]);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const open = useDockRollOut(doc, win, hover, index, panelRef);
+  const { open, hold, tabClick } = useDockRollOut(doc, win, hover, index, panelRef);
   useYieldToSteamBar(doc, win, s.dockEnabled, index, panelRef);
   // how far the dock is moved right to get out from under Steam's left-hand menu
   const menuShift = useDockStaysUsable(doc, win, s.dockEnabled, index, panelRef);
@@ -3536,14 +3594,15 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const bH = px(BTN_H);
   const gapPx = px(GAP + s.dockGap);
   const line = px(1); // one screen pixel (the backdrop's border)
+  // Button Opacity: the shape's colour at that opacity (dark: black; light: a grey that keeps white icons readable
+  // even when solid). Hovering makes it stronger; a shape already (nearly) solid lightens a little instead.
   const dark = s.dockShade === "dark";
-  const k = s.dockIntensity / 100;
-  const bgA = dark ? 0.8 * k : 0.32 * k;
-  const hvA = Math.min(dark ? 0.95 : 0.7, bgA + (dark ? 0.25 : 0.12));
-  const rgb = dark ? "0,0,0" : "255,255,255";
+  const bgA = Math.max(0, Math.min(100, s.buttonOpacity)) / 100;
+  const rgb = dark ? "0,0,0" : "120,126,138";
+  const hvA = bgA + (dark ? 0.25 : 0.2);
   const vars = {
     "--ma-bg": `rgba(${rgb},${bgA.toFixed(2)})`,
-    "--ma-hv": `rgba(${rgb},${hvA.toFixed(2)})`,
+    "--ma-hv": hvA <= 1 ? `rgba(${rgb},${hvA.toFixed(2)})` : dark ? "rgb(46,50,58)" : "rgb(150,156,168)",
     "--ma-gap": `${gapPx}px`, // the space between buttons (see [data-passthru] in CSS)
     "--ma-h": `${bH}px`, // button height, in whole screen pixels
   } as unknown as CSSProperties;
@@ -3602,7 +3661,9 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       };
     }
   } else {
-    // A row (or column) inside a capsule, centred on the hover spot.
+    // A row (or column) inside a capsule, centred on the hover spot. Drawn rolled out while open or while its
+    // settings are worked on (shown), except for a moment just after switching to roll-out (hold).
+    const out = !hold && (open || shown);
     const pw = vertical
       ? (uniformW || Math.max(...widths)) + padSide * 2
       : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * gapPx + padSide * 2;
@@ -3625,11 +3686,11 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
       padding: `${padTop}px ${padSide}px`,
       alignItems: vertical ? cross : "center",
       ...backdrop,
-      clipPath: open || shown ? "inset(0 0 0 0)" : closed[s.rollDir],
-      opacity: open || shown ? 1 : 0,
-      visibility: open || shown ? "visible" : "hidden",
+      clipPath: out ? "inset(0 0 0 0)" : closed[s.rollDir],
+      opacity: out ? 1 : 0,
+      visibility: out ? "visible" : "hidden",
       pointerEvents: open ? "auto" : "none",
-      transition: `clip-path .25s ease, opacity .2s ease, visibility 0s linear ${open || shown ? 0 : 0.25}s`,
+      transition: `clip-path .25s ease, opacity .2s ease, visibility 0s linear ${out ? 0 : 0.25}s`,
     };
     if (s.rollDir === "down" || s.rollDir === "up") {
       style.left = px(clampX(cx - pw / 2));
@@ -3655,7 +3716,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
 
   const noFocus = (e: { preventDefault: () => void }) => e.preventDefault();
   // ma-capsule: the dock has a backdrop (its buttons keep their own tint inside it)
-  const cls = [s.dockGhost ? "ma-ghost" : "", s.dockBackdrop ? "ma-capsule" : ""].join(" ").trim();
+  const cls = s.dockBackdrop ? "ma-capsule" : "";
 
   return (
     <>
@@ -3673,6 +3734,41 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
             zIndex: 2147483647,
           }}
         />
+      )}
+      {hover && s.tabShow && (
+        // the visible tab on the hover spot (20j): the spot's size, the dock's tint (never fully see-through),
+        // showing the roll-out direction, its name or nothing
+        <button
+          className="ma-btn ma-tab"
+          data-ma-tab={String(index)}
+          aria-label={`Roll out ${dockLabel(s, index)}`}
+          style={
+            {
+              ...vars,
+              "--ma-bg": `rgba(${rgb},${Math.max(bgA, dark ? 0.55 : 0.5).toFixed(2)})`,
+              "--ma-hv": `rgba(${rgb},${Math.min(1, Math.max(bgA, dark ? 0.55 : 0.5) + 0.2).toFixed(2)})`,
+              position: "fixed",
+              left: px(L.zl),
+              top: px(L.zt),
+              width: px(s.zoneW),
+              height: px(s.zoneH),
+              zIndex: 2147483647,
+              pointerEvents: "auto",
+            } as unknown as CSSProperties
+          }
+          onMouseDown={noFocus}
+          onClick={tabClick}
+        >
+          <span className="ma-bgl" />
+          <span className="ma-hl" />
+          <span className="ma-in" style={{ fontSize: 13, padding: "0 6px" }}>
+            {s.tabIcon === "arrow"
+              ? glyph(<path d={{ down: "M6 9l6 6 6-6", up: "M6 15l6-6 6 6", right: "M9 6l6 6-6 6", left: "M15 6l-6 6 6 6" }[s.rollDir]} strokeWidth={2.4} />)
+              : s.tabIcon === "name"
+                ? s.tabName.trim() || dockLabel(s, index)
+                : null}
+          </span>
+        </button>
       )}
       <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} data-vertical={s.dockVertical ? "1" : undefined}
         data-bridge={s.dockGap === 0 ? "1" : undefined} data-catch={s.dockBackdrop ? "1" : undefined}
@@ -4487,8 +4583,11 @@ function peekDockSoon(id: string | null) {
 const usePeek = (): string | null => useSignal(peekSignal, () => peekId);
 // A dock's bar waits half a second before its dock starts breathing (custom buttons start at once).
 let dockBreatheTimer = 0;
+let dockBreatheWant: string | null = null; // what the timer above will start (called often while the pointer moves)
 function breatheDockSoon(id: string | null) {
+  if (id && (id === dockBreatheWant || id === breatheId)) return; // already breathing or about to
   window.clearTimeout(dockBreatheTimer);
+  dockBreatheWant = id;
   if (id) dockBreatheTimer = window.setTimeout(() => setBreathe(id), 500);
   else if (breatheId?.startsWith("dock:")) setBreathe(null);
 }
@@ -4503,6 +4602,27 @@ const wantsListen = (id: string) => !!listenFor && listenFor.id === id && Date.n
 // The custom button whose settings should be scrolled back into view after the panel is rebuilt.
 let returnTo: string | null = null;
 // One editable custom button: label, action (Steam shortcut or listened keys), remove.
+// The "Action" list of a custom button (also the menu "Add a Custom Button" opens): Custom Keys, the key
+// presets (with the audio output switch among the media keys), then Steam's shortcuts.
+const actionOptions = (): { data: string; label: string }[] => [
+  { data: "custom", label: "Custom Keys (Listen)…" },
+  ...PRESETS.flatMap((p) => [
+    { data: p.id, label: p.label },
+    ...(p.id === "prev" ? [{ data: "sc:audio-out", label: "Cycle Audio Source" }] : []),
+  ]),
+  ...SHORTCUTS.filter((x) => x.id !== "audio-out").map((x) => ({ data: `sc:${x.id}`, label: x.option })),
+];
+// A new custom button doing the chosen action ("custom": waits for keys to be pressed, see listenFor).
+function newCustomButton(choice: string): CustomButton {
+  const id = Math.random().toString(36).slice(2, 8);
+  returnTo = id; // its settings are brought into view once the panel shows it
+  if (choice.startsWith("sc:")) return { id, label: "", keys: [], action: choice.slice(3) };
+  const p = PRESETS.find((x) => x.id === choice);
+  if (p) return { id, label: "", keys: p.keys };
+  listenFor = { id, until: Date.now() + 30000 };
+  return { id, label: "", keys: [], custom: true };
+}
+
 const KeyRow: FC<{
   b: CustomButton;
   onChange: (b: CustomButton) => void;
@@ -4555,15 +4675,7 @@ const KeyRow: FC<{
         <BelowDropdown
           {...noSep}
           label="Action"
-          rgOptions={[
-            { data: "custom", label: "Custom Keys (Listen)…" },
-            ...PRESETS.flatMap((p) => [
-              { data: p.id, label: p.label },
-              // the audio output switch sits with the media keys
-              ...(p.id === "prev" ? [{ data: "sc:audio-out", label: "Cycle Audio Source" }] : []),
-            ]),
-            ...SHORTCUTS.filter((x) => x.id !== "audio-out").map((x) => ({ data: `sc:${x.id}`, label: x.option })),
-          ]}
+          rgOptions={actionOptions()}
           selectedOption={presetId}
           onChange={(o) => {
             const d = String(o.data);
@@ -4731,10 +4843,45 @@ function stopAtTop(el: HTMLElement | null, ms: number, exact = false) {
 const ToBarCtx = createContext<() => void>(() => {});
 // Lets something inside a group shut that group (e.g. "Collapse this Custom Buttons List").
 const CollapseCtx = createContext<() => void>(() => {});
+// Lets something anywhere inside a main section shut the whole section (back to its title, bar near the top).
+const SectionCloseCtx = createContext<() => void>(() => {});
+// The ids of the groups a group sits inside (outermost first), so shutting a group can shut every group in it.
+const GroupPathCtx = createContext<string[]>([]);
+const groupParents = new Map<string, string[]>();
 const CollapseGroupButton: FC<{ label: string; bottomSeparator?: string }> = ({ label, bottomSeparator }) => {
   const close = useContext(CollapseCtx);
   return <CloserButton label={label} onClick={close} bottomSeparator={bottomSeparator} />;
 };
+
+// A main section offers SectionCloseCtx to everything in it; other groups pass on the one they are in.
+const MaybeSectionClose: FC<{ header: boolean; close: () => void; children: ReactNode }> = ({ header, close, children }) =>
+  header ? <SectionCloseCtx.Provider value={close}>{children}</SectionCloseCtx.Provider> : <>{children}</>;
+// Shuts the whole main section it is in, back to the section's title (its bar near the top of the panel).
+const SectionCloserButton: FC<{ label: string; bottomSeparator?: string; before?: () => void }> = ({ label, bottomSeparator, before }) => {
+  const close = useContext(SectionCloseCtx);
+  return (
+    <CloserButton
+      label={label}
+      bottomSeparator={bottomSeparator}
+      onClick={() => {
+        before?.();
+        close();
+      }}
+    />
+  );
+};
+
+// "Add ..." buttons: a plus in a circle before the text (like Remove This Dock's cross in a circle).
+const WithPlus: FC<{ children: ReactNode }> = ({ children }) => (
+  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" aria-hidden="true" style={{ flex: "none" }}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+    {children}
+  </span>
+);
 
 // ---- dividers, by position ----
 // Rows inside a group are separated by Steam's own lines. The last row of a group never draws its own
@@ -4749,7 +4896,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
     const el = items[i];
     if (!isValidElement(el)) continue; // nothing drawn (false, null) or plain text
     const type = el.type as unknown;
-    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, AdvToggle].includes(type as never)) {
+    if (LINE_OWNERS.has(type) || [BelowDropdown, CollapseGroupButton, DockCloser, TickSlider, AdvToggle, SectionCloserButton].includes(type as never)) {
       items[i] = cloneElement(el as ReactElement<{ bottomSeparator?: string }>, { bottomSeparator: "none" });
     } else if (type === Fragment || type === PanelSectionRow || typeof type === "string") {
       const kids = (el.props as { children?: ReactNode }).children;
@@ -4785,6 +4932,13 @@ const Collapsible: FC<{
   children?: ReactNode;
 }> = ({ title, id, header, master, description, closes, nested, endLine, onHover, children }) => {
   const key = id ?? title;
+  const parents = useContext(GroupPathCtx);
+  groupParents.set(key, parents);
+  // the same array while nothing changes, so the groups inside are not redrawn for nothing
+  const pathRef = useRef<string[]>([]);
+  if (pathRef.current.length !== parents.length + 1 || pathRef.current[parents.length] !== key || parents.some((x, i) => pathRef.current[i] !== x))
+    pathRef.current = [...parents, key];
+  const myPath = pathRef.current;
   // decided once, when the group first appears; shown closed -> forget any earlier open state
   const [wasOpen] = useState(() => openGroups.has(key)); // kept until Steam / the plugin restarts
   const [open, setOpenState] = useState(wasOpen);
@@ -4799,11 +4953,12 @@ const Collapsible: FC<{
     };
   }, [open]);
   // Shutting a group (its bar, a "Collapse ..." button or "Collapse All ...") also shuts the groups inside it
-  // (their ids start with this one's and a dash: a dock's Dock Location, Dock Appearance and Custom Buttons),
-  // so it opens again tidy. Session choices such as Advanced Appearance Settings are left as they are.
+  // (drawn inside it: see GroupPathCtx; or with ids starting with this one's and a dash: a dock's Dock Location,
+  // Dock Appearance and Custom Buttons), so it opens again tidy. Session choices such as Advanced Appearance
+  // Settings are left as they are.
   const openBefore = useRef(open);
   useSafeEffect(() => {
-    if (openBefore.current && !open) collapseAll((k) => k.startsWith(`${key}-`));
+    if (openBefore.current && !open) collapseAll((k) => k.startsWith(`${key}-`) || !!groupParents.get(k)?.includes(key));
     openBefore.current = open;
     return undefined;
   }, [open]);
@@ -5005,14 +5160,23 @@ const Collapsible: FC<{
               }}
             >
               <ToBarCtx.Provider value={() => stopAtTop(rowRef.current ?? barRef.current, 600, true)}>
+              <GroupPathCtx.Provider value={myPath}>
+              <MaybeSectionClose header={!!header} close={() => {
+                setOpen(() => false);
+                stopAtTop(barRef.current, 600);
+              }}>
               {header ? (
-                <div style={{ paddingLeft: 8 }}>{children}</div>
+                // with endLine the section draws its closing line itself and the last row's own line goes
+                // (Steam drew one there on some devices and not on others)
+                <div style={{ paddingLeft: 8 }}>{endLine ? withoutLastLine(children) : children}</div>
               ) : nested ? (
                 // a little room after an open inner group's last row, so the next group's bar reads as a new group
                 <div style={{ paddingBottom: 12 }}>{withoutLastLine(children)}</div>
               ) : (
                 withoutLastLine(children)
               )}
+              </MaybeSectionClose>
+              </GroupPathCtx.Provider>
               </ToBarCtx.Provider>
             </CollapseCtx.Provider>
           </div>
@@ -5130,6 +5294,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
     else advancedShown.delete(idp);
     setAdvState(on);
   };
+  // "Add a Custom Button" without Steam's pop-up menu: the Action choices listed in the panel
+  const [pickingAction, setPickingAction] = useState(false);
   // removing a whole dock asks for a second click (within 4 s)
   const [confirmRemove, setConfirmRemove] = useState(false);
   useSafeEffect(() => {
@@ -5137,13 +5303,27 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
     const t = window.setTimeout(() => setConfirmRemove(false), 4000);
     return () => window.clearTimeout(t);
   }, [confirmRemove]);
+  // Working anywhere in this dock's settings makes the whole dock breathe on screen, so it is clear which dock is
+  // being changed; inside Custom Buttons the button being worked on breathes instead (see its rows).
+  const breatheFor = (t: EventTarget | null) =>
+    breatheDockSoon(t instanceof Element && t.closest("[data-ma-custom-group]") ? null : `dock:${s.id}`);
   return (
     // pointer or controller focus anywhere in this dock's settings: a roll-out dock stays rolled out
     <div
       onMouseEnter={() => peekDockSoon(peekKey)}
-      onMouseLeave={() => peekDockSoon(null)}
-      onFocus={() => peekDockSoon(peekKey)}
-      onBlur={() => peekDockSoon(null)}
+      onMouseLeave={() => {
+        peekDockSoon(null);
+        breatheDockSoon(null);
+      }}
+      onMouseOver={(e) => breatheFor(e.target)}
+      onFocus={(e) => {
+        peekDockSoon(peekKey);
+        breatheFor(e.target);
+      }}
+      onBlur={(e) => {
+        peekDockSoon(null);
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) breatheDockSoon(null);
+      }}
     >
         <PanelSectionRow>
           <ToggleField
@@ -5167,12 +5347,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                 <PanelSectionRow>
                   <BelowDropdown
                     label={hover ? "Hover Spot Corner" : "Dock Corner"}
-                    rgOptions={[
-                      { data: "topRight", label: "Top Right" },
-                      { data: "topLeft", label: "Top Left" },
-                      { data: "bottomRight", label: "Bottom Right" },
-                      { data: "bottomLeft", label: "Bottom Left" },
-                    ]}
+                    rgOptions={CORNERS}
                     selectedOption={s.dockAnchor}
                     onChange={(o) => upd({ dockAnchor: o.data })}
                   />
@@ -5209,46 +5384,106 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </PanelSectionRow>
               </Collapsible>
-              {/* Simple view: Button Layout, (Uniform Width for a column), Button Tint, Stroke, Dock Backdrop and
-                  its tint. "Advanced Appearance Settings" adds everything else; the roll-out options come last. */}
+              {/* Simple view (20j): Button Tint, Button Opacity, Dock Backdrop and its Dock Tint. "Advanced Appearance
+                  Settings" adds Dock Opacity and everything else; the roll-out options come last. */}
               <Collapsible title="Dock Appearance" id={`${idp}app`} nested closes={[`${idp}loc`, `${idp}custom`]}>
                 <PanelSectionRow>
                   <BelowDropdown
-                    label="Button Layout"
+                    label="Button Tint"
                     rgOptions={[
-                      { data: "row", label: "Horizontal Row" },
-                      { data: "column", label: "Vertical Column" },
+                      { data: "dark", label: "Dark" },
+                      { data: "light", label: "Light" },
                     ]}
-                    selectedOption={s.dockVertical ? "column" : "row"}
-                    onChange={(o) => upd({ dockVertical: o.data === "column" })}
+                    selectedOption={s.dockShade}
+                    onChange={(o) => upd({ dockShade: o.data })}
                   />
                 </PanelSectionRow>
-                {adv && s.dockVertical && (
+                <PanelSectionRow>
+                  <TickSlider
+                    tick={DOCK_DEFAULTS.buttonOpacity}
+                    label="Button Opacity"
+                    description="0 = see-through until you hover over them (like Steam's own taskbar buttons), 100 = solid"
+                    value={s.buttonOpacity}
+                    min={0}
+                    max={100}
+                    step={5}
+                    showValue
+                    onChange={(v) => upd({ buttonOpacity: v })}
+                  />
+                </PanelSectionRow>
+                <PanelSectionRow>
+                  <ToggleField
+                    label="Dock Backdrop"
+                    description="A capsule behind the dock's buttons"
+                    checked={s.dockBackdrop}
+                    onChange={(v) => upd({ dockBackdrop: v })}
+                  />
+                </PanelSectionRow>
+                {s.dockBackdrop && (
                   <PanelSectionRow>
                     <BelowDropdown
-                      label="Button Alignment"
+                      label="Dock Tint"
                       rgOptions={[
-                        { data: "start", label: "Left" },
-                        { data: "center", label: "Center" },
-                        { data: "end", label: "Right" },
+                        { data: "dark", label: "Dark" },
+                        { data: "light", label: "Light" },
                       ]}
-                      selectedOption={s.dockAlign}
-                      onChange={(o) => upd({ dockAlign: o.data })}
+                      selectedOption={s.backdropShade}
+                      onChange={(o) => upd({ backdropShade: o.data })}
                     />
                   </PanelSectionRow>
                 )}
-                {s.dockVertical && (
+                {adv && s.dockBackdrop && (
                   <PanelSectionRow>
-                    <ToggleField
-                      label="All Buttons Uniform Width"
-                      description="Every button shape as wide as the widest one in this dock"
-                      checked={s.dockUniform}
-                      onChange={(v) => upd({ dockUniform: v })}
+                    {/* the backdrop's opacity; stored as transparency (backdropTransparency), shown flipped */}
+                    <TickSlider
+                      tick={100 - DOCK_DEFAULTS.backdropTransparency}
+                      label="Dock Opacity"
+                      value={100 - s.backdropTransparency}
+                      min={0}
+                      max={100}
+                      step={1}
+                      showValue
+                      onChange={(v) => upd({ backdropTransparency: 100 - v })}
                     />
                   </PanelSectionRow>
                 )}
                 {adv && (
                   <>
+                    <PanelSectionRow>
+                      <BelowDropdown
+                        label="Button Layout"
+                        rgOptions={[
+                          { data: "row", label: "Horizontal Row" },
+                          { data: "column", label: "Vertical Column" },
+                        ]}
+                        selectedOption={s.dockVertical ? "column" : "row"}
+                        onChange={(o) => upd({ dockVertical: o.data === "column" })}
+                      />
+                    </PanelSectionRow>
+                    {s.dockVertical && (
+                      <>
+                        <PanelSectionRow>
+                          <BelowDropdown
+                            label="Button Alignment"
+                            rgOptions={[
+                              { data: "start", label: "Left" },
+                              { data: "center", label: "Center" },
+                              { data: "end", label: "Right" },
+                            ]}
+                            selectedOption={s.dockAlign}
+                            onChange={(o) => upd({ dockAlign: o.data })}
+                          />
+                        </PanelSectionRow>
+                        <PanelSectionRow>
+                          <ToggleField
+                            label="All Buttons Uniform Width"
+                            description="Every button shape as wide as the widest one in this dock"
+                            checked={s.dockUniform}
+                            onChange={(v) => upd({ dockUniform: v })}
+                          />
+                        </PanelSectionRow>
+                      </>
+                    )}
                     <PanelSectionRow>
                       <TickSlider
                         label="Dock Size (%)"
@@ -5276,88 +5511,13 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                         onChange={(v) => upd({ dockGap: v })}
                       />
                     </PanelSectionRow>
-                  </>
-                )}
-                <PanelSectionRow>
-                  <BelowDropdown
-                    label="Button Tint"
-                    rgOptions={[
-                      { data: "dark", label: "Dark" },
-                      { data: "light", label: "Light" },
-                    ]}
-                    selectedOption={s.dockShade}
-                    onChange={(o) => upd({ dockShade: o.data })}
-                  />
-                </PanelSectionRow>
-                {adv && (
-                  <>
-                    <PanelSectionRow>
-                      <SliderField
-                        label="Button Tint Intensity"
-                        value={s.dockIntensity}
-                        min={0}
-                        max={100}
-                        step={5}
-                        showValue
-                        onChange={(v) => upd({ dockIntensity: v })}
-                      />
-                    </PanelSectionRow>
                     <PanelSectionRow>
                       <ToggleField
-                        label="Button Shape Only on Hover"
-                        description="Buttons are see-through until you hover over them (Just like the official Steam buttons on the taskbar)"
-                        checked={s.dockGhost}
-                        onChange={(v) => upd({ dockGhost: v })}
+                        label="Apply a Stroke Around Button"
+                        checked={s.dockStroke}
+                        onChange={(v) => upd({ dockStroke: v })}
                       />
                     </PanelSectionRow>
-                  </>
-                )}
-                <PanelSectionRow>
-                  <ToggleField
-                    label="Apply a Stroke Around Button"
-                    description="An outline round each button, as thick as and in the same colour as its icon"
-                    checked={s.dockStroke}
-                    onChange={(v) => upd({ dockStroke: v })}
-                  />
-                </PanelSectionRow>
-                <PanelSectionRow>
-                  <ToggleField
-                    label="Dock Backdrop"
-                    description="A capsule behind the dock's buttons"
-                    checked={s.dockBackdrop}
-                    onChange={(v) => upd({ dockBackdrop: v })}
-                  />
-                </PanelSectionRow>
-                {s.dockBackdrop && (
-                  <PanelSectionRow>
-                    <BelowDropdown
-                      label="Backdrop Tint"
-                      rgOptions={[
-                        { data: "dark", label: "Dark" },
-                        { data: "light", label: "Light" },
-                      ]}
-                      selectedOption={s.backdropShade}
-                      onChange={(o) => upd({ backdropShade: o.data })}
-                    />
-                  </PanelSectionRow>
-                )}
-                {adv && s.dockBackdrop && (
-                  <PanelSectionRow>
-                    {/* stored as transparency (backdropTransparency), shown flipped: left = most see-through */}
-                    <TickSlider
-                      tick={100 - DOCK_DEFAULTS.backdropTransparency}
-                      label="Backdrop Opacity"
-                      value={100 - s.backdropTransparency}
-                      min={0}
-                      max={100}
-                      step={1}
-                      showValue
-                      onChange={(v) => upd({ backdropTransparency: 100 - v })}
-                    />
-                  </PanelSectionRow>
-                )}
-                {adv && (
-                  <>
                     <PanelSectionRow>
                       <BelowDropdown
                         label="Dock Rolls Out or Always On"
@@ -5366,16 +5526,16 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                           { data: "hover", label: "Roll Out When Hovering a Spot" },
                         ]}
                         selectedOption={s.dockMode}
-                        onChange={(o) =>
+                        onChange={(o) => {
                           // switching to roll-out: roll toward the screen, from the dock's corner (top corners
                           // roll down, bottom corners up), so it never rolls out off the screen; Roll Out
-                          // Direction can be changed afterwards
-                          upd(
-                            o.data === "hover" && s.dockMode !== "hover"
-                              ? { dockMode: "hover", rollDir: s.dockAnchor.startsWith("top") ? "down" : "up" }
-                              : { dockMode: o.data },
-                          )
-                        }
+                          // Direction can be changed afterwards. The dock then shows its roll-out once (see
+                          // useDockRollOut), so it does not just seem to jump to a new place.
+                          if (o.data === "hover" && s.dockMode !== "hover") {
+                            rollOutPreview.add(s.id);
+                            upd({ dockMode: "hover", rollDir: s.dockAnchor.startsWith("top") ? "down" : "up" });
+                          } else upd({ dockMode: o.data });
+                        }}
                       />
                     </PanelSectionRow>
                     {hover && (
@@ -5428,12 +5588,55 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                         </PanelSectionRow>
                         <PanelSectionRow>
                           <ToggleField
-                            label="Outline the Hover Spot"
-                            description="Dashed box, handy while positioning"
-                            checked={s.showZone}
-                            onChange={(v) => upd({ showZone: v })}
+                            label="Show a Button on the Hover Spot"
+                            description="A visible tab the dock rolls out from, as big as the hover spot"
+                            checked={s.tabShow}
+                            onChange={(v) => upd({ tabShow: v })}
                           />
                         </PanelSectionRow>
+                        {s.tabShow && (
+                          <>
+                            <PanelSectionRow>
+                              <BelowDropdown
+                                label="Tab Shows"
+                                rgOptions={[
+                                  { data: "arrow", label: "Arrow (Roll Out Direction)" },
+                                  { data: "name", label: "A Name" },
+                                  { data: "none", label: "Nothing" },
+                                ]}
+                                selectedOption={s.tabIcon}
+                                onChange={(o) => upd({ tabIcon: o.data })}
+                              />
+                            </PanelSectionRow>
+                            {s.tabIcon === "name" && (
+                              <PanelSectionRow>
+                                <TextField
+                                  label="Tab Name"
+                                  value={s.tabName}
+                                  onChange={(e) => upd({ tabName: e.target.value.slice(0, DOCK_NAME_MAX) })}
+                                />
+                              </PanelSectionRow>
+                            )}
+                            <PanelSectionRow>
+                              <ToggleField
+                                label="Roll Out Requires Click"
+                                description="Hovering the tab does nothing; click it to roll the dock out"
+                                checked={s.rollClick}
+                                onChange={(v) => upd({ rollClick: v })}
+                              />
+                            </PanelSectionRow>
+                          </>
+                        )}
+                        {!s.tabShow && (
+                          <PanelSectionRow>
+                            <ToggleField
+                              label="Outline the Hover Spot"
+                              description="Dashed box, handy while positioning"
+                              checked={s.showZone}
+                              onChange={(v) => upd({ showZone: v })}
+                            />
+                          </PanelSectionRow>
+                        )}
                       </>
                     )}
                   </>
@@ -5442,6 +5645,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   <AdvToggle adv={adv} onToggle={setAdv} />
                 </PanelSectionRow>
               </Collapsible>
+              <div data-ma-custom-group="">
               <Collapsible title="Custom Buttons" id={`${idp}custom`} nested closes={[`${idp}loc`, `${idp}app`]}>
               {(frozenOrder
                 ? [...s.customButtons].sort((x, y) => {
@@ -5493,24 +5697,42 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               {s.customButtons.length < MAX_CUSTOM_BUTTONS && (
               <div style={{ paddingTop: 16 }}>
               <PanelSectionRow>
+                {/* Opens the Action list first (Steam's pop-up menu): the button is made from the choice;
+                    closing the menu makes nothing. Without that menu the choices are listed here instead. */}
                 <ButtonItem
                   layout="below"
-                  onClick={() =>
-                    upd({
-                      customButtons: [
-                        ...s.customButtons,
-                        { id: Math.random().toString(36).slice(2, 8), label: "", keys: ["VOLUMEUP"] },
-                      ],
-                    })
-                  }
+                  onClick={(e: { currentTarget?: EventTarget }) => {
+                    if (pickingAction) {
+                      setPickingAction(false);
+                      return;
+                    }
+                    const add = (choice: string) => upd({ customButtons: [...cur().customButtons, newCustomButton(choice)] });
+                    const ok = popupMenu(e?.currentTarget, "New Button's Action", actionOptions().map((o) => ({ label: o.label, run: () => add(o.data) })));
+                    if (!ok) setPickingAction(true);
+                  }}
                 >
-                  {s.customButtons.length ? "Add Another Custom Button" : "Add a Custom Button"}
+                  {pickingAction ? "Cancel" : <WithPlus>{s.customButtons.length ? "Add Another Custom Button" : "Add a Custom Button"}</WithPlus>}
                 </ButtonItem>
               </PanelSectionRow>
+              {pickingAction &&
+                actionOptions().map((o) => (
+                  <PanelSectionRow key={o.data}>
+                    <ButtonItem
+                      layout="below"
+                      onClick={() => {
+                        setPickingAction(false);
+                        upd({ customButtons: [...cur().customButtons, newCustomButton(o.data)] });
+                      }}
+                    >
+                      {o.label}
+                    </ButtonItem>
+                  </PanelSectionRow>
+                ))}
               </div>
               )}
               <CollapseGroupButton label="Collapse this Custom Buttons List" />
             </Collapsible>
+            </div>
           </>
         )}
       {/* every dock can be removed, the first one included */}
@@ -5582,7 +5804,7 @@ const Content: FC = () => {
       <div ref={qamAnchor} style={{ display: "none" }} />
 
       <PanelSection>
-        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header
+        <Collapsible title="QAM Clock Shortcut" id="sec:Clock" header endLine
           master={{ on: s.clockButton, set: (v) => update({ clockButton: v }) }}
           closes={SECTION_IDS.filter((k) => k !== "sec:Clock")}
           description="Clicking the clock (↑above this menu↑) on Steam opens the right side Quick Access Menu">
@@ -5699,14 +5921,15 @@ const Content: FC = () => {
                 </ButtonItem>
               </PanelSectionRow>
             )}
-            <CollapseGroupButton label="Collapse This Section" />
+            {/* shuts all of Mouse Navigation, not just this group */}
+            <SectionCloserButton label="Collapse This Section" />
           </Collapsible>
         )}
       </Collapsible>
       </PanelSection>
 
       <PanelSection>
-        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header
+        <Collapsible title="In-Game Steam Menu" id="sec:In-Game Steam Menu" header endLine
           closes={SECTION_IDS.filter((k) => k !== "sec:In-Game Steam Menu")}
           master={{ on: s.chordEnabled, set: (v) => update({ chordEnabled: v }) }}
           description="Pressing and holding mouse key combos while in game brings up the Steam Menu">
@@ -5756,7 +5979,7 @@ const Content: FC = () => {
         <Collapsible title="Dock" id="sec:Dock" header
           closes={SECTION_IDS.filter((k) => k !== "sec:Dock")}
           master={{ on: s.docksAll, set: (v) => update({ docksAll: v }) }}
-          description="Customizable on screen panels & buttons for media controls, brightness & volume, menu shortcuts, keyboard presses, and more.">
+          description="Customizable on screen panels & buttons for media controls, brightness & volume, menu shortcuts, keyboard presses, and more">
         {/* Every dock alike: each dock's own collapsible bar, then "Add a Dock" (the section's switch is the
             master switch for all docks). */}
         {docksShown(s) && (
@@ -5787,7 +6010,7 @@ const Content: FC = () => {
                   else if (!showTemplateMenu(e?.currentTarget)) setChoosing("templates");
                 }}
               >
-                {choosing ? "Cancel" : s.docks.length ? "Add Another Dock" : "Add a Dock"}
+                {choosing ? "Cancel" : <WithPlus>{s.docks.length ? "Add Another Dock" : "Add a Dock"}</WithPlus>}
               </ButtonItem>
             </PanelSectionRow>
             {choosing && (
@@ -5830,7 +6053,8 @@ const Content: FC = () => {
           </div>
         )}
         {anyDockOpen && (
-          <CloserButton label="Collapse All Dock Sections" onClick={() => collapseAll(isDockKey)} />
+          // shuts every dock's section and the Dock section itself, back to its title
+          <SectionCloserButton label="Collapse All Dock Sections" before={() => collapseAll(isDockKey)} />
         )}
         </>
         )}
@@ -5860,10 +6084,80 @@ const Content: FC = () => {
             Save Diagnostic Log to Downloads
           </ButtonItem>
         </PanelSectionRow>
+        <ResetAllButton />
         <CollapseAllButton />
       </PanelSection>
 
     </>
+  );
+};
+
+// "Reset All Settings to Default" (Help): asks first in Steam's own dialog ("Yes" / "Cancel"); without that
+// dialog the button asks for a second click instead. Everything goes back to a fresh install's settings.
+async function resetAllSettings() {
+  const s = await resetSettingsCall();
+  current = { ...DEFAULTS, ...s };
+  openGroups.clear();
+  advancedShown.clear();
+  collapseAll();
+  settingsSignal.notify();
+  logDebug("all settings reset to their defaults").catch(() => {});
+}
+const RESET_QUESTION = "Are you sure? This will delete all user customizations and settings";
+const ResetAllButton: FC = () => {
+  const [again, setAgain] = useState(false);
+  useSafeEffect(() => {
+    if (!again) return undefined;
+    const t = window.setTimeout(() => setAgain(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [again]);
+  return (
+    <PanelSectionRow>
+      <ButtonItem
+        layout="below"
+        description={again ? RESET_QUESTION : undefined}
+        onClick={() => {
+          const ui = DeckyUI as unknown as {
+            showModal?: (el: ReactNode) => unknown;
+            ConfirmModal?: FC<{
+              strTitle?: string;
+              strDescription?: string;
+              strOKButtonText?: string;
+              strCancelButtonText?: string;
+              bDestructiveWarning?: boolean;
+              onOK?: () => void;
+              onCancel?: () => void;
+            }>;
+          };
+          if (!again && typeof ui.showModal === "function" && ui.ConfirmModal) {
+            const Confirm = ui.ConfirmModal;
+            try {
+              ui.showModal(
+                <Confirm
+                  strTitle="Reset All Settings to Default"
+                  strDescription={RESET_QUESTION}
+                  strOKButtonText="Yes"
+                  strCancelButtonText="Cancel"
+                  bDestructiveWarning
+                  onOK={() => void resetAllSettings().catch(() => {})}
+                />
+              );
+              return;
+            } catch (e) {
+              logDebug(`reset dialog failed: ${String(e)}`).catch(() => {});
+            }
+          }
+          if (!again) {
+            setAgain(true);
+            return;
+          }
+          setAgain(false);
+          resetAllSettings().catch(() => {});
+        }}
+      >
+        {again ? "Click Again to Reset Everything" : "Reset All Settings to Default"}
+      </ButtonItem>
+    </PanelSectionRow>
   );
 };
 

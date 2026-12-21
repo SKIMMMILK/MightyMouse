@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-20i"
+BUILD = "2026-12-20j"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -91,9 +91,8 @@ BUILD = "2026-12-20i"
 DOCK_DEFAULTS = {
     "dockEnabled": True,       # "Show this Dock"
     "customButtons": [],       # the dock's buttons, in order
-    "dockGhost": True,
     "dockShade": "light",      # dark | light
-    "dockIntensity": 50,
+    "buttonOpacity": 0,        # % opacity of the button shapes (0 = see-through until hovered, 100 = solid)
     "dockMode": "always",      # always | hover
     "dockAnchor": "topRight",  # topRight | topLeft | bottomRight | bottomLeft
     "dockX": 390,
@@ -113,11 +112,15 @@ DOCK_DEFAULTS = {
     "backdropTransparency": 8, # % (0 = solid)
     "dockUniform": False,      # vertical column: all buttons as wide as the widest
     "dockStroke": False,       # outline round each button, in the icons' colour
+    "tabShow": False,          # roll-out: a visible button ("tab") on the hover spot
+    "tabIcon": "arrow",        # what the tab shows: arrow (the roll-out direction) | name | none
+    "tabName": "",             # the tab's text when tabIcon is "name"
+    "rollClick": False,        # roll-out with a visible tab: only a click on the tab rolls the dock out
 }
 DOCK_KEYS = tuple(DOCK_DEFAULTS)
 MAX_DOCKS = 4
 MAIN_DOCK = {
-    **DOCK_DEFAULTS, "id": "main", "dockName": "Main Dock", "dockShade": "light", "dockIntensity": 5,
+    **DOCK_DEFAULTS, "id": "main", "dockName": "Main Dock", "dockShade": "light", "buttonOpacity": 0,
     "dockAnchor": "bottomLeft", "dockX": 240, "dockY": 1,
     "customButtons": [{"id": a, "label": "", "keys": [], "action": a} for a in ("home", "library", "qam", "osk")],
 }
@@ -435,6 +438,14 @@ class Plugin:
     async def get_settings(self):
         return self.settings
 
+    async def reset_settings(self):
+        """"Reset All Settings to Default" (Help): every setting back to its default, saved, and returned."""
+        self.settings = json.loads(json.dumps(DEFAULTS))
+        self.settings["docks"] = self._clean_docks(self.settings.get("docks", []))
+        self._save()
+        decky.logger.info("all settings reset to their defaults")
+        return self.settings
+
     async def set_settings(self, settings: dict):
         """Called by the UI when a setting changes: keeps only known keys, sanitises custom buttons/key lists, saves to disk."""
         patch = {k: v for k, v in settings.items() if k in DEFAULTS}
@@ -458,6 +469,8 @@ class Plugin:
         for d in raw[:MAX_DOCKS]:
             if not isinstance(d, dict):
                 continue
+            if "buttonOpacity" not in d and ("dockGhost" in d or "dockIntensity" in d):
+                d = {**d, "buttonOpacity": Plugin._opacity_from_old(d)}
             if "dockBackdrop" not in d and d.get("dockMode") == "hover":
                 # saved before the Dock Backdrop option: a roll-out dock always had its capsule,
                 # tinted like its buttons
@@ -480,6 +493,18 @@ class Plugin:
                     dock[k] = str(v)[:17 if k == "dockName" else 24] if isinstance(v, str) else default
             out.append(dock)
         return out
+
+    @staticmethod
+    def _opacity_from_old(d):
+        """Button Opacity for a dock saved before 20j, from its "Button Shape Only on Hover" (dockGhost: see-through
+        until hovered = 0) and "Button Tint Intensity" (dockIntensity), keeping about the same look: the old
+        dark shape was black at 0.8 x intensity, the old light one white at 0.32 x intensity (now a grey that is
+        solid at 100)."""
+        if d.get("dockGhost", True) is not False:
+            return 0
+        k = d.get("dockIntensity", 50)
+        k = k if isinstance(k, (int, float)) and not isinstance(k, bool) else 50
+        return max(0, min(100, int(round(k * (0.8 if d.get("dockShade") == "dark" else 0.68)))))
 
     @staticmethod
     def _clean_buttons(raw):

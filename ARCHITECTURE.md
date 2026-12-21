@@ -330,10 +330,19 @@ One rounding rule for the whole dock (20a): `BTN_RADIUS` (6) rounds the buttons,
 the button radius plus the padding on each axis (`capRadius`: 14 / 11 px for a row, 11 / 14 for a column), so the
 space around an end button eases from the end padding to the side padding around the curve and never gets closer
 (t64: 5 to 8 px; the old fixed 18 px rounding came within 3.9 px). A future square or roundness option only has to
-change the one radius. The buttons keep their own Button Tint, intensity and "shape only on hover" inside the capsule (an
-early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The transparency is
-stored as `backdropTransparency` (0 = solid) but shown flipped, as "Backdrop Opacity" (100 minus it), so the
-slider runs from see-through on the left to solid on the right. The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
+change the one radius. The buttons keep their own Button Tint and Button Opacity inside the capsule (an
+early rule made them see-through there, which hid Button Tint whenever the backdrop was on). The backdrop's
+transparency is stored as `backdropTransparency` (0 = solid) but shown flipped, as "Dock Opacity" (20j; was
+"Backdrop Opacity") (100 minus it), so the slider runs from see-through on the left to solid on the right; its
+tint is "Dock Tint" (was "Backdrop Tint").
+
+**Button Opacity (`buttonOpacity`, 20j).** One slider for how solid the button shapes are: 0 = see-through until
+hovered (what "Button Shape Only on Hover" did), 100 = solid. It replaced `dockGhost` and `dockIntensity` (the
+intensity only mattered with the shape shown, and hovering always strengthened the shape anyway). Colours: dark =
+black at that opacity; light = a grey (120,126,138), not white, so white icons stay readable even when solid. Hover
+adds 0.25 (dark) / 0.2 (light); a shape that would go past solid lightens to a dark grey / light grey instead.
+Saved docks are converted once (main.py `_opacity_from_old`, frontend `opacityFromOld` for anything not yet
+converted): shape only on hover -> 0, else about the old look (dark: 0.8 x intensity, light: 0.68 x intensity). The outline (`dockStroke`) is a 1.5 px `::after` border in the icons' colour (a plain outline rounded to
 1 px). `dockUniform` makes every button in a column as wide as the widest. `dockGap` adds px to the normal gap (`GAP`).
 
 **A dock's settings (`DockSettings`).** Show this Dock, Rename Dock, then three groups: Dock Location, Dock
@@ -350,15 +359,48 @@ An open inner dock group (Dock Location / Appearance / Custom Buttons) leaves 12
 from above or below (`stopAtTop` exact, via `ToBarCtx`), so the shortened group is in view. Shutting any group also shuts
 the groups inside it (ids starting with its own id and a dash): closing a dock's bar, its "Collapse <name> Section"
 or "Collapse All Dock Sections" leaves its three groups shut when it is opened again. "Advanced Appearance Settings"
-is not a group (`advancedShown`), so it stays as the user left it.
+is not a group (`advancedShown`), so it stays as the user left it. Since 20j groups also know which groups they
+are drawn inside (`GroupPathCtx`, `groupParents`), and shutting a group shuts every group inside it, whatever its
+id. Main sections offer `SectionCloseCtx`: `SectionCloserButton` shuts the whole section it is in, back to its
+title, with its bar brought on screen near the top; used by Mouse Navigation's "Collapse This Section" (inside Arrow
+Appearance) and "Collapse All Dock Sections" (which shuts every dock section and the Dock section).
 
-**Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default the group shows only
-Button Layout, Button Tint, Apply a Stroke Around Button, Dock Backdrop and Backdrop Tint (plus All Buttons Uniform
-Width when the layout is a column). "Advanced Appearance Settings" at the bottom shows everything else (and turns
+**Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default (20j) the group shows only
+Button Tint, Button Opacity, Dock Backdrop and (with the backdrop) Dock Tint. "Advanced Appearance Settings" at the
+bottom shows everything else (Dock Opacity, Button Layout, Button Alignment and All Buttons Uniform Width for a
+column, Dock Size, Button Gaps, Apply a Stroke Around Button, then the roll-out options) (and turns
 into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons); remembered per dock until Steam / the plugin restarts. The roll-out
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
-choosing roll-out again on a dock that already rolls out keeps the user's direction.
+choosing roll-out again on a dock that already rolls out keeps the user's direction. Switching to roll-out (20j)
+also adds the dock to `rollOutPreview`: `useDockRollOut` then draws it rolled in for 80 ms (`hold`) and rolls it
+out with the usual transition, so it does not seem to jump to its new place while its settings keep it shown.
+
+**Roll-out tab (`tabShow`, `tabIcon`, `tabName`, `rollClick`; 20j).** "Show a Button on the Hover Spot" draws a
+real button (`.ma-tab`, `data-ma-tab`) exactly on the hover spot (its width and height), in the dock's tint, never
+less than half solid, showing the roll-out direction's arrow, its own name ("Tab Name", or the dock's name), or
+nothing. "Outline the Hover Spot" is hidden while the tab shows. "Roll Out Requires Click" (offered only with the
+tab): hovering the spot does nothing, a click on the tab rolls the dock out and another click rolls it back; it also
+rolls back the usual way, rollDelay ms after the pointer has left both the tab and the dock (`useDockRollOut`:
+`byClick`, `tabClick`). Without it a click on the tab just rolls out.
+
+**Working on a dock (20j).** Pointer or controller focus anywhere in a dock's settings makes that whole dock breathe
+on screen (`breatheDockSoon("dock:<id>")` from `DockSettings`' `onMouseOver` / `onFocus`, 0.5 s after arriving),
+except inside Custom Buttons (`data-ma-custom-group`), where the button being worked on breathes instead.
+`breatheDockSoon` ignores repeats of what is already breathing or about to.
+
+**Adding docks and buttons (20j).** A new dock (template or copy) opens its own section and shuts every other dock
+section (`openNewDock`). "Add a Custom Button" opens the Action list first, in Steam's pop-up menu titled "New
+Button's Action" (`actionOptions`, shared with each button's Action dropdown); the button is made from the choice
+(`newCustomButton`; Custom Keys starts listening for keys), and closing the menu makes nothing. Without that menu
+the choices are listed under the button, which becomes Cancel. The Add buttons show a plus in a circle
+(`WithPlus`). Corner lists are Top Left, Top Right, Bottom Left, Bottom Right (`CORNERS`, used by Location and the
+Dock Corner dropdown).
+
+**Reset All Settings to Default (Help, 20j).** Asks in Steam's own dialog (`showModal` + `ConfirmModal`: "Are you
+sure? This will delete all user customizations and settings", Yes / Cancel; without that dialog the button asks
+for a second click). Yes: backend `reset_settings` writes a fresh install's settings; the panel forgets its open
+groups and advanced views.
 
 **Section switches (`Collapsible` `master`, `SectionSwitch`; 20g).** Each main section draws its own title (Steam's
 section-title class, `SECTION_TITLE_CLASS`; the `PanelSection` has no title of its own) with an on/off switch at
@@ -372,9 +414,10 @@ size, weight, capitals, white), because Steam's title class alone did not style 
 description sits 4 px lower under the switch. Only one main section is open at a time (`SECTION_IDS`, `closes`;
 the opened bar stops near the top like the dock groups). QAM Clock Shortcut has a bar again, holding "Light Up on
 Hover" (`clockHover`: off removes the clock shortcut's hover highlight, for CSS themes where it looks wrong).
-In-Game Steam Menu lists its chord rows directly (no "Chord Customization" group). Auto On-Screen Keyboard ends with its own
-divider line when open (`endLine` on a header): on the device Steam drew none after its last row, while the Clock
-and Steam Menu sections' last rows already have Steam's line (an extra one there doubled it, 20i).
+In-Game Steam Menu lists its chord rows directly (no "Chord Customization" group). The sections that end with a plain setting
+(Clock, Steam Menu, Keyboard) draw their own closing line (`endLine` on a header) and, since 20j, turn off their
+last row's own line (`withoutLastLine`), so there is exactly one whatever Steam does: 20h-20i relied on Steam's
+row lines, which it drew after some last rows and not others, giving doubled or missing lines.
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
 text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the
