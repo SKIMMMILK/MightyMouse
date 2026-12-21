@@ -3,6 +3,8 @@
 // its order; Uniform Width for a column in the simple view; roll-out direction from the corner; section
 // descriptions under the top-level titles.
 const { chromium } = require("playwright");
+const openRoll = (p) => p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === "Rollout Advanced Settings"); if (b) b.click(); }); // (21b) roll-out options sit under this
+
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 6000 } });
   const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
@@ -68,12 +70,12 @@ const { chromium } = require("playwright");
     await p.evaluate(() => window.__openBar("Dock Location")); await p.waitForTimeout(450);
     await setDrop(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).some((x) => x.textContent.startsWith("Dock Corner")) ? "Dock Corner" : "Hover Spot Corner"), corner); await p.waitForTimeout(150);
     await p.evaluate(() => window.__openBar("Dock Appearance")); await p.waitForTimeout(450);
-    if (before) { await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await setDrop("Roll Out Direction", before); await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(150); }
-    await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(250);
+    if (before) { await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await openRoll(p); await p.waitForTimeout(150); await setDrop("Roll Out Direction", before); await setDrop("Dock Rolls Out or Always On", "always"); await p.waitForTimeout(150); }
+    await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(250); await openRoll(p); await p.waitForTimeout(150);
     console.log(`switched to roll-out at ${corner} (direction was ${before}), sent ${await sent()} ->`, await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Roll Out Direction")).getAttribute("data-sel")));
   }
   await setDrop("Roll Out Direction", "right"); await p.waitForTimeout(150);
-  await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); // choosing roll-out again while already roll-out: kept
+  await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await openRoll(p); await p.waitForTimeout(150); // choosing roll-out again while already roll-out: kept
   console.log("roll-out chosen again while already roll-out: direction", await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Roll Out Direction")).getAttribute("data-sel")));
   console.log("advanced view, roll-out:", JSON.stringify(await appearance()));
   await bar("Hide Advanced Appearance Settings"); await p.waitForTimeout(250);

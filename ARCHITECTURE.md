@@ -200,6 +200,14 @@ Steam `IsShowingVirtualKeyboard` is an observable *object*, not true/false (`kbF
 keyboard's elements are named `Layout_qwerty` / `Row_1..5` rather than anything with "keyboard". While the keyboard
 is up the row arrows hide, a dock hides only if it overlaps the keyboard, and the clock stays. Transitions are
 logged (`overlay kb ...`). When Steam's flag can be read and says "no keyboard", the page scan is skipped entirely.
+**In a game (21b):** the docks live in Steam's own window, and Game Mode shows that window over the game whenever
+Steam's keyboard is needed there, so the docks came up with the keyboard, over the game, where they could not be
+used. So while a game runs (`runningGameId`: `Router.MainRunningApp`, else `SteamUIStore.MainRunningAppID`) and the
+keyboard is up with no Steam side menu open (`openSideMenu` 0), every dock hides (`kbOverGame`). With the left Steam
+menu or Quick Access open over the game, and outside games, the old rule applies, so the in-game Steam menu's docks
+and their layering are unchanged. The log line adds `game= menu= overGame= page=` while the keyboard is up (t70).
+Not yet confirmed on the device; if the in-game Steam pages (not the side menus) should keep their docks while
+typing, the page in that log line shows what to tell apart.
 *Hiding on the game-loading screen was tried and removed*: detecting the black throbber screen was costly and fragile.
 
 **Dock under Steam's left menu (`Dock`, `followMenu`).** A real log showed the left-hand Steam menu takes mouse input
@@ -368,7 +376,9 @@ Appearance) and "Collapse All Dock Sections" (which shuts every dock section and
 **Dock Appearance: simple and advanced views (`DockSettings`, `advancedShown`).** By default (21a) the group shows only
 Button Tint, Button Opacity, Apply a Stroke Around Buttons, Dock Backdrop and (with the backdrop) Backdrop Tint.
 "Advanced Appearance Settings" at the bottom shows everything else (Backdrop Opacity, Button Layout, Button
-Alignment and All Buttons Uniform Width for a column, Dock Size, Button Gaps, then the roll-out options) (and turns
+Alignment and All Buttons Uniform Width for a column, Dock Size, Button Gaps, then "Dock Rolls Out or Always On";
+on a roll-out dock a "Rollout Advanced Settings" button (`RolloutToggle`, `rolloutShown`, 21b) under it shows the
+roll-out options, and hiding the advanced view hides those too) (and turns
 into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons); remembered per dock until Steam / the plugin restarts. The roll-out
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
@@ -381,8 +391,10 @@ an always-visible one; switching modes does not move the slider itself.
 
 **Rollout button (`tabShow`, `tabIcon`, `tabName`, `tabShade`, `tabOpacity`, `rollClick`; 20j, 21a).** "Visible
 Rollout Button" draws a real button (`.ma-tab`, `data-ma-tab`) exactly on the hover spot (its width and height).
-"Rollout Button Shows": Arrow (Roll Out Direction), Dock Name, Blank, or Custom Text (only that one shows the
-"Custom Text" field). It has its own "Rollout Button Tint" and "Rollout Button Opacity" (default dark, 60 %),
+Its description: "Your dock rolls out from a visible tab on your screen". "Rollout Button Shows": Arrow (Roll Out
+Direction), Dock Name, Blank, or Custom Text (only that one shows the "Custom Text" field; the dropdown's line then
+moves below the text box, `data-ma-line`). It has its own "Rollout Button Tint" and "Rollout Button Opacity"
+(default light, 60 %),
 apart from the dock's buttons and backdrop, with the same colours and hover rule as the dock's buttons (`tabVars`). "Outline the Hover Spot" is hidden while the tab shows. "Roll Out Requires Click" (offered only with the
 tab): hovering the spot does nothing, a click on the tab rolls the dock out and another click rolls it back; it also
 rolls back the usual way, rollDelay ms after the pointer has left both the tab and the dock (`useDockRollOut`:

@@ -28,6 +28,9 @@ const { chromium } = require("playwright");
   console.log("roll-out options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Hover|Rollout|Roll Out Requires|Outline|Custom Text/.test(t)))));
   const opMark = () => p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Button Opacity"); return `value ${el.getAttribute("data-value")}, default mark ${el.getAttribute("data-reset")}`; });
   console.log("Button Opacity on a roll-out dock:", await opMark(), "| simple view starts:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Button Tint|Button Opacity|Stroke|Dock Backdrop|Backdrop Tint/.test(t)).slice(0, 6))));
+  // (21b) the roll-out options sit under "Rollout Advanced Settings"
+  console.log("roll-out options before Rollout Advanced Settings:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts], #content button.bi")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0].trim()).filter((t) => /Roll|Hover Spot|Rollout/.test(t)))));
+  await click("Rollout Advanced Settings"); await p.waitForTimeout(300);
   console.log("before:", await tab());
   await setToggle("Visible Rollout Button", true); await p.waitForTimeout(300);
   console.log("tab on:", await tab());
@@ -35,6 +38,7 @@ const { chromium } = require("playwright");
   console.log("tab shows the dock name:", await tab());
   await setDrop("Rollout Button Shows", "name"); await p.waitForTimeout(300);
   console.log("custom text, still empty:", await tab());
+  console.log("lines: under Rollout Button Shows", await p.evaluate(() => { const el = Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Rollout Button Shows")); let f = el[Object.keys(el).find((k) => k.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && "rgOptions" in f.memoizedProps)) f = f.return; return f.memoizedProps.bottomSeparator ?? "standard"; }), "| after Custom Text:", await p.evaluate(() => { const t = document.querySelector("#content [data-label='Custom Text']"); const row = t.closest(".psr") || t.parentElement; let n = row; for (let i = 0; i < 4 && n && !(n.nextElementSibling && n.nextElementSibling.hasAttribute("data-ma-line")); i++) n = n.parentElement; return !!n; }));
   await p.evaluate(() => { const el = document.querySelector("#content [data-label='Custom Text']"); let f = el[Object.keys(el).find((x) => x.startsWith("__reactFiber"))]; while (f && !(f.memoizedProps && f.memoizedProps.onChange && "value" in f.memoizedProps)) f = f.return; f.memoizedProps.onChange({ target: { value: "Media" } }); });
   await p.waitForTimeout(300);
   console.log("custom text Media:", await tab(), "| options:", JSON.stringify(await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).map((x) => x.getAttribute("data-label") || x.textContent.split(/[▾\n]/)[0]).filter((t) => /Rollout|Roll Out Requires|Outline|Custom Text/.test(t)))));
@@ -75,6 +79,13 @@ const { chromium } = require("playwright");
   await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(900);
   console.log("switched to roll-out (settings hovered): rolled in until", JSON.stringify(seen.filter((x) => /100%/.test(x)).pop() || "never rolled in"), "then", JSON.stringify(seen[seen.length - 1]));
 
+  // (21b) hiding the advanced view also hides Rollout Advanced Settings
+  const rollBtn = () => p.evaluate(() => Array.from(document.querySelectorAll("#content button")).map((x) => x.textContent.trim()).filter((t) => /Rollout Advanced Settings/.test(t)).join(" | ") || "none");
+  console.log("rollout button now:", await rollBtn());
+  await click("Hide Advanced Appearance Settings"); await p.waitForTimeout(300);
+  console.log("advanced hidden:", await rollBtn());
+  await click("Advanced Appearance Settings"); await p.waitForTimeout(300);
+  console.log("advanced shown again:", await rollBtn(), "| roll-out options shown:", await p.evaluate(() => !!document.querySelector("#content [data-label='Visible Rollout Button']")));
   // whole dock breathing while working in Dock Appearance / Location; one button in Custom Buttons
   const breathing = () => p.evaluate(() => Array.from(document.querySelectorAll('[data-ma-dock="0"] .ma-btn')).map((x) => x.classList.contains("ma-breathe") ? "B" : "-").join(""));
   const over = (label) => p.evaluate((label) => { const el = Array.from(document.querySelectorAll("#content [data-label], #content [data-opts]")).find((x) => (x.getAttribute("data-label") || x.textContent).startsWith(label)); el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); }, label);

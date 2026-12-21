@@ -21,7 +21,7 @@ const { chromium } = require("playwright");
   await showSec("Mouse Navigation"); await click("Arrow Appearance and Customization"); await p.waitForTimeout(400);
   const arrowLast = await sepLabel("Game Row Arrow Position"), arrowMiddle = await sepLabel("Fixed Button Size");
   await showSec("In-Game Steam Menu");
-  const chordLast = await sepLabel("Chord Hold Time (ms)");
+  const chordLast = await sepLabel("Hold Time Required (ms)");
   await showSec("Dock"); await click("Main Dock"); await p.waitForTimeout(500);
   // (19f) only one of a dock's three groups is open at a time: each is opened where it is measured
   const group = async (t) => { await p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === t); if (b && !/90deg/.test(b.querySelector("span")?.style.transform || "")) b.click(); }, t); await p.waitForTimeout(500); };

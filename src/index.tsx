@@ -499,7 +499,7 @@ const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
   dockMode: "always", dockAnchor: "topRight", dockX: SIDE_EDGE_DEFAULT.topRight, dockY: TOP_BOTTOM_DEFAULT.topRight,
   rollDir: "down", rollDelay: 1000, zoneW: 120, zoneH: 40, showZone: false, dockName: "", dockVertical: false,
   dockAlign: "start", dockScale: 100, dockGap: 0, dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8,
-  dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", tabShade: "dark", tabOpacity: 60, rollClick: false,
+  dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", tabShade: "light", tabOpacity: 60, rollClick: false,
 };
 // Button Opacity's default mark for a roll-out dock (its buttons only show while rolled out, so they are made
 // visible by default there); always-visible docks: DOCK_DEFAULTS.buttonOpacity (0).
@@ -874,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-21a";
+const BUILD = "2026-12-21b";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4244,6 +4244,41 @@ function useMiddleDrag(doc: Document | null, enabled: boolean) {
 // Each change is written to the plugin log ("overlay kb ...").
 // (A third signal, "we just opened it and the text field still has focus", was removed: it kept the
 // dock hidden after the keyboard had closed, until something else was clicked.)
+// IN A GAME (21b): the docks live in Steam's own window, and Game Mode shows that window over the game
+// whenever Steam's keyboard is needed there, so the docks came up with the keyboard, over the game, where they
+// could not be used (the keyboard has the input). So while a game is running and the keyboard is up with none
+// of Steam's menus open (the left Steam menu or Quick Access), every dock hides. With a Steam menu open over
+// the game the usual rule applies (hidden only where the keyboard covers it), so the docks in the in-game
+// Steam menu are as before. The game, the open menu and Steam's page are logged with each change.
+
+// The app id of the game that is running (0 if none), as Steam's own stores say.
+function runningGameId(): number {
+  try {
+    const r = (Router as unknown as { MainRunningApp?: { appid?: number | string } }).MainRunningApp;
+    const id = Number(r?.appid ?? 0);
+    if (id) return id;
+  } catch {
+    /* next */
+  }
+  try {
+    const st = (window as unknown as { SteamUIStore?: { MainRunningAppID?: number | string } }).SteamUIStore;
+    return Number(st?.MainRunningAppID ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+// Steam's current page in its main window (for the log).
+function steamPath(): string {
+  try {
+    return (
+      (Router as unknown as {
+        WindowStore?: { GamepadUIMainWindowInstance?: { m_history?: { location?: { pathname?: string } } } };
+      }).WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname ?? ""
+    );
+  } catch {
+    return "";
+  }
+}
 
 // The on-screen rectangle of Steam's keyboard in this document, or null if none is visible.
 // Two ways, because Steam's class names are hashed and only partly readable:
@@ -4342,6 +4377,10 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
       } else {
         kbSince = 0;
       }
+      // in a game with no Steam menu open: the keyboard alone is showing over the game, so no dock
+      const game = kb ? runningGameId() : 0;
+      const menu = kb ? openSideMenu() : null;
+      const kbOverGame = kb && game > 0 && !menu;
       // each dock: remember where it is while on screen; hidden while the keyboard covers it
       const dockHidden: boolean[] = [];
       for (let i = 0; i < MAX_DOCKS; i++) {
@@ -4352,7 +4391,7 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
         }
         let h = kb;
         const d = lastDockRects[i];
-        if (kb && domRect && d) {
+        if (kb && domRect && d && !kbOverGame) {
           const k = domRect;
           const M = 8;
           h = !(d.right + M < k.left || d.left - M > k.right || d.bottom + M < k.top || d.top - M > k.bottom);
@@ -4362,9 +4401,10 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
       const key = `${kb}/${dockHidden.join(",")}`;
       if (key !== was) {
         was = key;
-        logDebug(`overlay kb ${kb ? "up" : "gone"} dockHidden=${dockHidden} flag=${String(flag)} dom=${!!domRect}`).catch(
-          () => {}
-        );
+        logDebug(
+          `overlay kb ${kb ? "up" : "gone"} dockHidden=${dockHidden} flag=${String(flag)} dom=${!!domRect}` +
+            (kb ? ` game=${game} menu=${String(menu)} overGame=${kbOverGame} page=${steamPath()}` : "")
+        ).catch(() => {});
       }
       setState((p) =>
         p.hidden === kb && p.dockHidden.join() === dockHidden.join() ? p : { hidden: kb, dockHidden }
@@ -5286,10 +5326,28 @@ const AdvToggle: FC<{ adv: boolean; onToggle: (on: boolean) => void; bottomSepar
   );
 };
 
+// "Rollout Advanced Settings" / "Hide Rollout Advanced Settings": right under "Dock Rolls Out or Always On" on a
+// roll-out dock; the roll-out options show under it.
+const RolloutToggle: FC<{ on: boolean; onToggle: (on: boolean) => void }> = ({ on, onToggle }) => (
+  <ButtonItem layout="below" onClick={() => onToggle(!on)}>
+    {on ? (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+        {upMark}
+        Hide Rollout Advanced Settings
+        {upMark}
+      </span>
+    ) : (
+      "Rollout Advanced Settings"
+    )}
+  </ButtonItem>
+);
+
 // ---------- one dock's settings ----------
 // The settings of dock number `index` (every dock has the same options; its buttons are its custom buttons).
 // Docks whose "Advanced Appearance Settings" are shown (by settings-id prefix), for the session.
 const advancedShown = new Set<string>();
+// Docks whose "Rollout Advanced Settings" are shown (same idea), for the session.
+const rolloutShown = new Set<string>();
 const DockSettings: FC<{ index: number }> = ({ index }) => {
   const s = dockCfg(useSettings(), index) ?? NO_DOCK;
   const upd = (patch: Partial<DockCfg>) => updateDock(index, patch);
@@ -5303,9 +5361,19 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
   const peekKey = s.id;
   // "Advanced Appearance Settings" shown for this dock: remembered until Steam / the plugin restarts
   const [adv, setAdvState] = useState(() => advancedShown.has(idp));
+  // "Rollout Advanced Settings" shown (inside the advanced view; hiding the advanced view hides it too)
+  const [rollAdv, setRollAdvState] = useState(() => rolloutShown.has(idp));
+  const setRollAdv = (on: boolean) => {
+    if (on) rolloutShown.add(idp);
+    else rolloutShown.delete(idp);
+    setRollAdvState(on);
+  };
   const setAdv = (on: boolean) => {
     if (on) advancedShown.add(idp);
-    else advancedShown.delete(idp);
+    else {
+      advancedShown.delete(idp);
+      setRollAdv(false);
+    }
     setAdvState(on);
   };
   // "Add a Custom Button" without Steam's pop-up menu: the Action choices listed in the panel
@@ -5555,6 +5623,11 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                       />
                     </PanelSectionRow>
                     {hover && (
+                      <PanelSectionRow>
+                        <RolloutToggle on={rollAdv} onToggle={setRollAdv} />
+                      </PanelSectionRow>
+                    )}
+                    {hover && rollAdv && (
                       <>
                         <PanelSectionRow>
                           <BelowDropdown
@@ -5605,7 +5678,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                         <PanelSectionRow>
                           <ToggleField
                             label="Visible Rollout Button"
-                            description="A button on the hover spot that the dock rolls out from, as big as the spot"
+                            description="Your dock rolls out from a visible tab on your screen"
                             checked={s.tabShow}
                             onChange={(v) => upd({ tabShow: v })}
                           />
@@ -5615,6 +5688,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                             <PanelSectionRow>
                               <BelowDropdown
                                 label="Rollout Button Shows"
+                                // with Custom Text its line goes after the text box instead
+                                bottomSeparator={s.tabIcon === "name" ? "none" : undefined}
                                 rgOptions={[
                                   { data: "arrow", label: "Arrow (Roll Out Direction)" },
                                   { data: "dock", label: "Dock Name" },
@@ -5626,13 +5701,16 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                               />
                             </PanelSectionRow>
                             {s.tabIcon === "name" && (
-                              <PanelSectionRow>
-                                <TextField
-                                  label="Custom Text"
-                                  value={s.tabName}
-                                  onChange={(e) => upd({ tabName: e.target.value.slice(0, DOCK_NAME_MAX) })}
-                                />
-                              </PanelSectionRow>
+                              <>
+                                <PanelSectionRow>
+                                  <TextField
+                                    label="Custom Text"
+                                    value={s.tabName}
+                                    onChange={(e) => upd({ tabName: e.target.value.slice(0, DOCK_NAME_MAX) })}
+                                  />
+                                </PanelSectionRow>
+                                <div data-ma-line="" style={{ height: 1, background: "rgba(255,255,255,0.1)", margin: "6px 0 2px" }} />
+                              </>
                             )}
                             {/* the rollout button's own look, apart from the dock's buttons and backdrop */}
                             <PanelSectionRow>
@@ -5988,7 +6066,7 @@ const Content: FC = () => {
         />
         <PanelSectionRow>
           <SliderField
-            label="Chord Hold Time (ms)"
+            label="Hold Time Required (ms)"
             value={s.holdMs}
             min={200}
             max={1500}

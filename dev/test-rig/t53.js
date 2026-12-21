@@ -1,5 +1,7 @@
 // 18s (updated 19a: advanced view, opacity slider): Dock Backdrop (always-visible and roll-out), tint/transparency options, uniform width, rename.
 const { chromium } = require("playwright");
+const openRoll = (p) => p.evaluate(() => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.trim() === "Rollout Advanced Settings"); if (b) b.click(); }); // (21b) roll-out options sit under this
+
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 5000 } });
   const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
@@ -30,7 +32,7 @@ const { chromium } = require("playwright");
   await setToggle("All Buttons Uniform Width", true); await p.waitForTimeout(300);
   console.log("column, uniform:", await look());
   await setToggle("Dock Backdrop", false); await p.waitForTimeout(300);
-  await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(300);
+  await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(300); await openRoll(p); await p.waitForTimeout(150);
   console.log("roll-out, no backdrop:", await p.evaluate(() => getComputedStyle(document.querySelector('[data-ma-dock="0"]')).backgroundColor));
   console.log("roll-back delay default:", await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-label]")).find((x) => x.getAttribute("data-label") === "Roll Back Up After (ms)")?.getAttribute("data-value")));
   console.log("errors:", errs.length ? errs : "none");
