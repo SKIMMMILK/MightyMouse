@@ -874,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-21b";
+const BUILD = "2026-12-22a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4244,12 +4244,68 @@ function useMiddleDrag(doc: Document | null, enabled: boolean) {
 // Each change is written to the plugin log ("overlay kb ...").
 // (A third signal, "we just opened it and the text field still has focus", was removed: it kept the
 // dock hidden after the keyboard had closed, until something else was clicked.)
-// IN A GAME (21b): the docks live in Steam's own window, and Game Mode shows that window over the game
-// whenever Steam's keyboard is needed there, so the docks came up with the keyboard, over the game, where they
-// could not be used (the keyboard has the input). So while a game is running and the keyboard is up with none
-// of Steam's menus open (the left Steam menu or Quick Access), every dock hides. With a Steam menu open over
-// the game the usual rule applies (hidden only where the keyboard covers it), so the docks in the in-game
-// Steam menu are as before. The game, the open menu and Steam's page are logged with each change.
+// IN A GAME (22a): Steam gives every running game a window of its own ("SP Overlay: ..."), drawn over the game,
+// with its own copy of our docks, its own keyboard manager and its own menus. When the keyboard is needed in the
+// game that whole window is shown, docks included, though they cannot be used. So in a game's window, while the
+// keyboard is up and neither the Steam menu nor Quick Access is open, every dock hides. Big Picture's own window
+// (also while a game is still loading) always keeps the usual rule: hidden only where the keyboard covers it.
+// A real log showed the main window's keyboard flag stays false for a game's keyboard, so there every Steam
+// window's flag is read, and the page is always scanned too.
+
+// Every Steam window instance: Big Picture's and the running games' overlay windows.
+function steamInstances(): Rec[] {
+  const out: Rec[] = [];
+  try {
+    const ws = (Router as unknown as { WindowStore?: Rec }).WindowStore;
+    for (const v of [ws?.GamepadUIMainWindowInstance, ws?.SteamUIWindows, ws?.OverlayWindows]) {
+      const list = v && typeof (v as Rec)[Symbol.iterator as unknown as string] === "function" ? Array.from(v as Iterable<Rec>) : [v as Rec];
+      for (const x of list) if (x && typeof x === "object" && !out.includes(x)) out.push(x);
+    }
+  } catch {
+    /* whatever was found */
+  }
+  return out;
+}
+function instanceWindow(inst: Rec): unknown {
+  try {
+    return inst.BrowserWindow ?? inst.m_BrowserWindow;
+  } catch {
+    return undefined;
+  }
+}
+// Is this the window Steam draws over a running game (not Big Picture's own)?
+function isGameWindow(win: Window): boolean {
+  try {
+    if (/^SP Overlay/i.test(win.document.title)) return true;
+    const ws = (Router as unknown as { WindowStore?: Rec }).WindowStore;
+    const list = ws?.OverlayWindows as Iterable<Rec> | undefined;
+    return !!list && Array.from(list).some((x) => instanceWindow(x) === win);
+  } catch {
+    return false;
+  }
+}
+// Which side menu is open in this window (0 none): its own menu store, else the main one's.
+function sideMenuFor(win: Window): number {
+  for (const inst of steamInstances()) {
+    if (instanceWindow(inst) !== win) continue;
+    const v = (inst.MenuStore as Rec | undefined)?.m_eOpenSideMenu;
+    if (typeof v === "number" && v) return v;
+  }
+  return openSideMenu() ?? 0;
+}
+// For the log: what each Steam window says about its keyboard and menu.
+function instanceNotes(): string {
+  return steamInstances()
+    .map((x) => {
+      try {
+        const w = instanceWindow(x) as Window | undefined;
+        return `${w?.document?.title || "?"}:kb=${String(kbFlag(x.VirtualKeyboardManager as Rec | undefined))},menu=${String((x.MenuStore as Rec | undefined)?.m_eOpenSideMenu)}`;
+      } catch {
+        return "?";
+      }
+    })
+    .join("; ");
+}
 
 // The app id of the game that is running (0 if none), as Steam's own stores say.
 function runningGameId(): number {
@@ -4361,13 +4417,18 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
     let n = 0;
     let domRect: DOMRect | null = null;
 
+    let notes = "";
+    let notesLeft = 40;
+
     const tick = () => {
-      const flag = kbFlag(findVkm(win)?.vkm);
+      const inGame = isGameWindow(win);
+      let flag = kbFlag(findVkm(win)?.vkm);
+      if (inGame && flag !== true && steamInstances().some((x) => kbFlag(x.VirtualKeyboardManager as Rec | undefined) === true)) flag = true;
       // The page scan runs twice a second normally, but on every (faster) tick while the keyboard
       // is up, so the dock comes back as soon as the keyboard is put away.
       // When Steam's flag can be read and says "no keyboard", the scan is skipped altogether
       // (it only adds the keyboard's position, needed while it is up).
-      if (flag === false) domRect = null;
+      if (flag === false && !inGame) domRect = null;
       else if (was.startsWith("true") || n++ % 2 === 0) domRect = keyboardInDom(doc, win);
       let kb = flag === true || !!domRect;
       // give up after 3 minutes in case a signal ever sticks
@@ -4377,10 +4438,17 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
       } else {
         kbSince = 0;
       }
-      // in a game with no Steam menu open: the keyboard alone is showing over the game, so no dock
-      const game = kb ? runningGameId() : 0;
-      const menu = kb ? openSideMenu() : null;
-      const kbOverGame = kb && game > 0 && !menu;
+      // in a game's window with no Steam menu open: the keyboard alone is showing over the game, so no dock
+      const menu = kb && inGame ? sideMenuFor(win) : 0;
+      const kbOverGame = kb && inGame && !menu;
+      if (inGame && notesLeft > 0) {
+        const now = `dom=${!!domRect} ${instanceNotes()}`;
+        if (now !== notes) {
+          notes = now;
+          notesLeft--;
+          logDebug(`game window: ${now}`).catch(() => {});
+        }
+      }
       // each dock: remember where it is while on screen; hidden while the keyboard covers it
       const dockHidden: boolean[] = [];
       for (let i = 0; i < MAX_DOCKS; i++) {
@@ -4403,18 +4471,18 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
         was = key;
         logDebug(
           `overlay kb ${kb ? "up" : "gone"} dockHidden=${dockHidden} flag=${String(flag)} dom=${!!domRect}` +
-            (kb ? ` game=${game} menu=${String(menu)} overGame=${kbOverGame} page=${steamPath()}` : "")
+            (kb ? ` game=${runningGameId()} gameWindow=${inGame} menu=${menu} overGame=${kbOverGame} page=${steamPath()}` : "")
         ).catch(() => {});
       }
       setState((p) =>
         p.hidden === kb && p.dockHidden.join() === dockHidden.join() ? p : { hidden: kb, dockHidden }
       );
     };
-    // 250 ms normally, 100 ms while the keyboard is up
+    // 250 ms normally, 100 ms while the keyboard is up and in a game's window (so docks go before they are noticed)
     let timer = 0;
     const loop = () => {
       tick();
-      timer = win.setTimeout(loop, was.startsWith("true") ? 100 : 250);
+      timer = win.setTimeout(loop, was.startsWith("true") || isGameWindow(win) ? 100 : 250);
     };
     loop();
     return () => win.clearTimeout(timer);

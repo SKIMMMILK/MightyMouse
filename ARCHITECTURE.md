@@ -200,14 +200,13 @@ Steam `IsShowingVirtualKeyboard` is an observable *object*, not true/false (`kbF
 keyboard's elements are named `Layout_qwerty` / `Row_1..5` rather than anything with "keyboard". While the keyboard
 is up the row arrows hide, a dock hides only if it overlaps the keyboard, and the clock stays. Transitions are
 logged (`overlay kb ...`). When Steam's flag can be read and says "no keyboard", the page scan is skipped entirely.
-**In a game (21b):** the docks live in Steam's own window, and Game Mode shows that window over the game whenever
-Steam's keyboard is needed there, so the docks came up with the keyboard, over the game, where they could not be
-used. So while a game runs (`runningGameId`: `Router.MainRunningApp`, else `SteamUIStore.MainRunningAppID`) and the
-keyboard is up with no Steam side menu open (`openSideMenu` 0), every dock hides (`kbOverGame`). With the left Steam
-menu or Quick Access open over the game, and outside games, the old rule applies, so the in-game Steam menu's docks
-and their layering are unchanged. The log line adds `game= menu= overGame= page=` while the keyboard is up (t70).
-Not yet confirmed on the device; if the in-game Steam pages (not the side menus) should keep their docks while
-typing, the page in that log line shows what to tell apart.
+**In a game (22a):** Steam gives each running game its own window ("SP Overlay: ..."), with its own overlay of ours,
+keyboard manager and menus, and shows that whole window when the game needs the keyboard. A device log (21b) showed
+the main window's flag stays false for it, and that a game counts as running while Big Picture still shows the
+loading screen. So the rule goes by window (`isGameWindow`), not by whether a game runs: in a game's window every
+Steam window's flag is read (`steamInstances`) and the page is always scanned; keyboard up with no side menu open
+(`sideMenuFor`) hides every dock. Big Picture's window always keeps the overlap rule. Changes in a game's window are
+logged as `game window: ...` (at most 40). Tested in the rig (t70), not yet confirmed on the device.
 *Hiding on the game-loading screen was tried and removed*: detecting the black throbber screen was costly and fragile.
 
 **Dock under Steam's left menu (`Dock`, `followMenu`).** A real log showed the left-hand Steam menu takes mouse input
