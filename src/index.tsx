@@ -48,6 +48,13 @@ import {
   FaArrowLeft, FaBell, FaBolt, FaCog, FaDownload, FaImage, FaMusic, FaPlug, FaPowerOff,
   FaQuestionCircle, FaSearchPlus, FaShoppingCart, FaSteam, FaThLarge, FaUniversalAccess, FaUserFriends,
 } from "react-icons/fa";
+// [features] Bigger features that live in files of their own (src/features/README.md lists every place marked
+// [features] in this file, which is all that connects them).
+import {
+  arrangeRow, arrangeScale, dockLayer, draftOf, edit, EditLayer, editing, FEATURE_CSS, FEATURES, isScrolling, MAX_SCROLL_BUTTONS,
+  moveDockRow, onScreen, oursAt, placeLimits, placeStep, SCROLL_DEFAULTS, scrollBox, ScrollFrame, scrollSettings, ScrollSettingsArea, setKit,
+  type ScrollCfg,
+} from "./features";
 
 // ---------- robustness ----------
 // Steam recreates its windows now and then (when games start and stop, for example). Code that
@@ -500,6 +507,7 @@ const DOCK_DEFAULTS: Omit<DockCfg, "id"> = {
   rollDir: "down", rollDelay: 1000, zoneW: 120, zoneH: 40, showZone: false, dockName: "", dockVertical: false,
   dockAlign: "start", dockScale: 100, dockGap: 0, dockBackdrop: false, backdropShade: "dark", backdropTransparency: 8,
   dockUniform: false, dockStroke: false, tabShow: false, tabIcon: "arrow", tabName: "", tabShade: "light", tabOpacity: 60, rollClick: false,
+  ...SCROLL_DEFAULTS, // [features]
 };
 // Button Opacity's default mark for a roll-out dock (its buttons only show while rolled out, so they are made
 // visible by default there); always-visible docks: DOCK_DEFAULTS.buttonOpacity (0).
@@ -557,7 +565,7 @@ const settingsSignal = makeSignal();
 // Every dock is the same kind of thing: an entry in settings.docks with these options and its own buttons
 // (the first dock is no different; any dock can be removed). One component draws any dock and one settings
 // block edits any dock. DOCK_KEYS / DOCK_DEFAULTS / MAIN_DOCK are mirrored in main.py.
-type DockCfg = {
+type DockCfg = ScrollCfg & { // [features] ScrollCfg: Dock Scrolling's options
   id: string; // stable, unique among the docks (React keys, breathing / peeking, remembered panel state)
   dockEnabled: boolean; // "Show this Dock"
   customButtons: CustomButton[]; // the dock's buttons (key presses or Steam shortcuts), in order
@@ -595,6 +603,7 @@ type DockCfg = {
 };
 const MAX_DOCKS = 4;
 const MAX_CUSTOM_BUTTONS = 20;
+const maxButtons = (d: DockCfg) => (isScrolling(d) ? MAX_SCROLL_BUTTONS : MAX_CUSTOM_BUTTONS); // [features]
 // The options of dock number `index` (0 = the first in the list), or null if there is no such dock.
 function dockCfg(s: Settings, index: number): DockCfg | null {
   const d = s.docks[index] as DockCfg & { dockGhost?: boolean; dockIntensity?: number };
@@ -655,7 +664,7 @@ function copyDock(index: number) {
     id: newId().slice(0, 6),
     dockName: base.slice(0, DOCK_NAME_MAX - suffix.length).trimEnd() + suffix,
     dockY: freeDockY(src.dockAnchor, src.dockX, Math.min(src.dockY + NEW_DOCK_STEP, 200)),
-    customButtons: src.customButtons.map((b) => ({ ...b, id: newId() })).slice(0, MAX_CUSTOM_BUTTONS),
+    customButtons: src.customButtons.map((b) => ({ ...b, id: newId() })).slice(0, maxButtons(src)),
   };
   openNewDock(d.id);
   update({ docks: [...current.docks, d] });
@@ -874,7 +883,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-22a";
+const BUILD = "2026-12-22-x1";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -2935,7 +2944,7 @@ const CSS = `
 .ma-access{padding:10px 18px;border:none;border-radius:6px;background:rgba(255,255,255,.14);color:#fff;
   font-size:15px;cursor:pointer;transition:background .15s ease}
 .ma-access:hover{background:rgba(255,255,255,.24)}
-`;
+${FEATURE_CSS}`;
 
 // Dock button geometry (pixels).
 const BTN_W = 40;
@@ -3282,7 +3291,8 @@ function useDockRollOut(doc: Document, win: Window | null, hover: boolean, index
       const inZone =
         e.clientX >= L.zl - 4 && e.clientX <= L.zr + 4 && e.clientY >= L.zt - 4 && e.clientY <= L.zb + 4;
       const t = e.target as Node | null;
-      const inPanel = !!t && !!panelRef.current && panelRef.current.contains(t);
+      const frame = panelRef.current?.closest("[data-ma-frame]") ?? panelRef.current; // [features] with a scrolling dock's arrows and trackbar
+      const inPanel = !!t && !!frame && frame.contains(t);
       const byClick = st.tabShow && st.rollClick; // only a click on the tab rolls it out
       if (inPanel || (inZone && (openRef.current || !byClick))) {
         stop();
@@ -3329,7 +3339,7 @@ function useYieldToSteamBar(doc: Document, win: Window | null, enabled: boolean,
       // only when such a button is showing), then only points inside it are examined.
       const buttons = Array.from(panel.children).filter((c) => c.tagName === "BUTTON") as HTMLElement[];
       const rects = buttons.map((b) => b.getBoundingClientRect());
-      const low = rects.filter((r) => !hidden && r.width > 0 && r.bottom >= H * 0.8);
+      const low = rects.filter((r) => !hidden && r.width > 0 && r.bottom >= H * 0.8 && !buttons[rects.indexOf(r)].hasAttribute("data-ma-off")); // [features] (scrolled out of view)
       const bar = low.length ? steamBarRect(doc, win, low.map((r) => [r.left + r.width / 2, r.top + r.height / 2])) : null;
       buttons.forEach((b, i) => {
         const r = rects[i];
@@ -3400,6 +3410,7 @@ function useDockStaysUsable(doc: Document, win: Window | null, enabled: boolean,
     const buttonAt = (e: MouseEvent): HTMLElement | null => {
       const panel = panelRef.current;
       if (!panel || panel.style.visibility === "hidden") return null;
+      if (editing() || oursAt(e.target)) return null; // [features] our own surfaces get the mouse themselves
       const t = e.target as Node | null;
       const sameWin = !!t && t.ownerDocument === doc;
       if (sameWin && panel.contains(t)) return null; // normal path: the browser handles it
@@ -3409,6 +3420,7 @@ function useDockStaysUsable(doc: Document, win: Window | null, enabled: boolean,
       const y = sameWin ? e.clientY : e.screenY - win.screenY;
       for (const b of Array.from(panel.children) as HTMLElement[]) {
         if (b.tagName !== "BUTTON" || b.hasAttribute("data-yield")) continue; // giving way to Steam's bar
+        if (b.hasAttribute("data-ma-off")) continue; // [features] scrolled out of view
         const r = b.getBoundingClientRect();
         if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
           return b;
@@ -3521,8 +3533,8 @@ function useDockStaysUsable(doc: Document, win: Window | null, enabled: boolean,
         }
       }
       if (panel.style.visibility === "hidden") return;
-      const b = panel.querySelector("button");
-      if (!b || !root) return;
+      const b = panel.querySelector("button:not([data-ma-off])"); // [features] not one scrolled out of view
+      if (!b || !root || editing()) return;
       const r = b.getBoundingClientRect();
       const top = doc.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)[0];
       if (top && !root.contains(top)) {
@@ -3561,7 +3573,10 @@ function useDockStaysUsable(doc: Document, win: Window | null, enabled: boolean,
 
 const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const st = useSettings();
-  const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;
+  const ed = edit.use(); // [features] a dock being moved or having its buttons rearranged
+  const s = draftOf((docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK, ed);
+  const edited = !!ed && ed.id === s.id;
+  const arranging = edited && ed?.mode === "arrange";
   const win = doc.defaultView;
   const hover = s.dockMode === "hover";
   const breathing = useBreathe(); // a custom button, or a whole dock, being worked on in the settings
@@ -3569,7 +3584,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const wholeDock = breathing === `dock:${dockKey}`;
   // only this dock rolls out: for its own buttons, or its own bar
   const peeking = usePeek() === dockKey; // its settings are being worked on (see peekDockSoon)
-  const shown = peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
+  const shown = edited || peeking || wholeDock || (!!breathing && s.customButtons.some((b) => b.id === breathing));
   // Steam's own icons for shortcut buttons: looked for a few times (Steam's menus may not exist yet)
   const needIcons = s.dockEnabled && s.customButtons.some((b) => b.action && !b.label.trim());
   useSafeEffect(() => {
@@ -3587,7 +3602,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const customs = s.customButtons;
   // a dock without buttons shows nothing, except its placeholder while its settings are being worked on
   const empty = customs.length === 0;
-  if (!win || !s.dockEnabled || (empty && !peeking)) return null;
+  if (!win || !s.dockEnabled || (empty && !peeking && !edited)) return null;
 
   const L = layout(s, win);
   // Whole screen pixels. Steam's screen scale is often fractional (1.46 on a Legion Go), so plain CSS sizes put a
@@ -3633,7 +3648,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     flexDirection: vertical ? "column" : "row",
     alignItems: vertical ? cross : undefined,
     gap: gapPx,
-    zIndex: 2147483647,
+    zIndex: dockLayer(s.id, ed), // [features] the highest there is, but under the dimmed screen while another dock is edited
     // an always-visible dock is see-through for the mouse except on its buttons (data-passthru), so the
     // gaps between them, and buttons giving way to Steam's bar, let clicks reach Steam underneath
     pointerEvents: hover ? "auto" : "none",
@@ -3660,14 +3675,25 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const padSide = px(vertical ? CAP_PAD_ACROSS : CAP_PAD_ALONG);
   if (s.dockBackdrop) backdrop.borderRadius = capRadius(padSide, padTop); // follows the buttons' rounding
 
+  // the dock's size without the capsule's padding: all its buttons, or [features] a scrolling dock's set length
+  // (while its buttons are rearranged a scrolling dock shows all of them)
+  const widest = uniformW || Math.max(...widths);
+  const scroll = isScrolling(s) && !empty && !arranging
+    ? scrollBox(s, win, { widths, wide: widest, bH, gap: gapPx, pad: s.dockBackdrop || hover ? px(CAP_PAD_ALONG) : 0, px })
+    : null;
+  const boxW = scroll ? scroll.w : vertical ? widest : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * gapPx;
+  const boxH = scroll ? scroll.h : vertical ? nBtn * bH + (nBtn - 1) * gapPx : bH;
+  const size = arranging ? arrangeScale(s, win, boxW + padSide * 2, boxH + padTop * 2) : s.dockScale / 100;
+
   if (!hover) {
+    const at = onScreen(s, win, boxW * size, boxH * size); // [features] never off the screen
     // with a backdrop the buttons stay exactly where they were: the capsule grows out around them
     const dy = s.dockBackdrop ? padTop : 0;
     const dx = s.dockBackdrop ? padSide : 0;
-    if (L.top) style.top = px(s.dockY - dy);
-    else style.bottom = fromEnd(L.H, s.dockY - dy);
-    if (L.right) style.right = fromEnd(L.W, s.dockX - dx);
-    else style.left = px(s.dockX - dx);
+    if (L.top) style.top = px(at.y - dy);
+    else style.bottom = fromEnd(L.H, at.y - dy);
+    if (L.right) style.right = fromEnd(L.W, at.x - dx);
+    else style.left = px(at.x - dx);
     if (s.dockBackdrop) {
       style = {
         ...style,
@@ -3681,10 +3707,8 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     // A row (or column) inside a capsule, centred on the hover spot. Drawn rolled out while open or while its
     // settings are worked on (shown), except for a moment just after switching to roll-out (hold).
     const out = !hold && (open || shown);
-    const pw = vertical
-      ? (uniformW || Math.max(...widths)) + padSide * 2
-      : widths.reduce((a, w) => a + w, 0) + (nBtn - 1) * gapPx + padSide * 2;
-    const ph = vertical ? nBtn * bH + (nBtn - 1) * gapPx + padTop * 2 : bH + padTop * 2;
+    const pw = boxW + padSide * 2;
+    const ph = boxH + padTop * 2;
     const cx = (L.zl + L.zr) / 2;
     const cy = (L.zt + L.zb) / 2;
     const clampX = (v: number) => Math.min(Math.max(v, 4), L.W - pw - 4);
@@ -3723,17 +3747,43 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
     ...style,
     // Dock Size: scaled from the corner the dock is anchored to (or, in hover mode, from the side facing
     // the hover spot), so a bigger dock grows away from its anchor and never over the screen edge.
-    transform: `translateX(${px(menuShift)}px)${s.dockScale !== 100 ? ` scale(${s.dockScale / 100})` : ""}`,
+    transform: `translateX(${px(menuShift)}px)${size !== 1 ? ` scale(${size})` : ""}`,
     willChange: "transform", // its own layer: redrawn on its own, not with whatever Steam redraws underneath
     transformOrigin: hover
       ? { down: "center top", up: "center bottom", right: "left center", left: "right center" }[s.rollDir]
       : `${/Right/.test(s.dockAnchor) ? "right" : "left"} ${/^top/.test(s.dockAnchor) ? "top" : "bottom"}`,
     transition: [style.transition, "transform .2s ease"].filter(Boolean).join(", "),
+    // [features] while it is edited: nothing cut off (a held button is bigger), and no easing behind the pointer
+    ...(edited ? { clipPath: "none", transition: "none" } : {}),
   };
 
   const noFocus = (e: { preventDefault: () => void }) => e.preventDefault();
   // ma-capsule: the dock has a backdrop (its buttons keep their own tint inside it)
   const cls = s.dockBackdrop ? "ma-capsule" : "";
+  const panelProps = {
+    "data-ma-dock": String(index), "data-passthru": hover ? undefined : "1", "data-vertical": s.dockVertical ? "1" : undefined,
+    "data-bridge": s.dockGap === 0 ? "1" : undefined, "data-catch": s.dockBackdrop ? "1" : undefined,
+    "data-stroke": s.dockStroke ? "1" : undefined, "data-ma-arrange": arranging ? "" : undefined, className: cls,
+  };
+  const buttons = customs.map((b) => (
+    <button
+      key={b.id}
+      data-ma-b={b.id}
+      className={`ma-btn ma-custom${!edited && (breathing === b.id || wholeDock) ? " ma-breathe" : ""}`}
+      style={btnW(px(customW(b)))}
+      {...tip.bind(customTip(b), s.dockVertical ? "beside" : "auto")}
+      onMouseDown={noFocus}
+      onClick={() => {
+        tip.hide();
+        if (b.action) runShortcut(b.action, doc);
+        else pressKeys(b.keys).catch(() => {});
+      }}
+    >
+      <span className="ma-bgl" />
+      <span className="ma-hl" />
+      <span className="ma-in">{customGlyph(b) ?? customLabel(b)}</span>
+    </button>
+  ));
 
   return (
     <>
@@ -3788,33 +3838,22 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
           </span>
         </button>
       )}
-      <div ref={panelRef} data-ma-dock={String(index)} data-passthru={hover ? undefined : "1"} data-vertical={s.dockVertical ? "1" : undefined}
-        data-bridge={s.dockGap === 0 ? "1" : undefined} data-catch={s.dockBackdrop ? "1" : undefined}
-        data-stroke={s.dockStroke ? "1" : undefined} className={cls} style={style}>
-        {customs.map((b) => (
-          <button
-            key={b.id}
-            className={`ma-btn ma-custom${breathing === b.id || wholeDock ? " ma-breathe" : ""}`}
-            style={btnW(px(customW(b)))}
-            {...tip.bind(customTip(b), s.dockVertical ? "beside" : "auto")}
-            onMouseDown={noFocus}
-            onClick={() => {
-              tip.hide();
-              if (b.action) runShortcut(b.action, doc);
-              else pressKeys(b.keys).catch(() => {});
-            }}
-          >
-            <span className="ma-bgl" />
-            <span className="ma-hl" />
-            <span className="ma-in">{customGlyph(b) ?? customLabel(b)}</span>
-          </button>
-        ))}
-        {empty && (
-          <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(px(EMPTY_DOCK_W))}>
-            <span className="ma-in">{EMPTY_DOCK_TEXT}</span>
-          </div>
-        )}
-      </div>
+      {scroll ? (
+        // [features] Dock Scrolling: the same buttons, in a frame of a set length
+        <ScrollFrame dock={s} box={scroll} win={win} style={style} panelRef={panelRef} panelProps={panelProps} gap={gapPx} px={px}
+          reveal={customs.some((b) => b.id === breathing) ? breathing : null} onMove={tip.hide}>
+          {buttons}
+        </ScrollFrame>
+      ) : (
+        <div ref={panelRef} {...panelProps} style={style}>
+          {buttons}
+          {empty && (
+            <div className="ma-btn ma-custom ma-breathe ma-empty" style={btnW(px(EMPTY_DOCK_W))}>
+              <span className="ma-in">{EMPTY_DOCK_TEXT}</span>
+            </div>
+          )}
+        </div>
+      )}
       {tip.el}
     </>
   );
@@ -4171,6 +4210,7 @@ function useMiddleDrag(doc: Document | null, enabled: boolean) {
 
     const onDown = (e: Event) => {
       const m = e as MouseEvent;
+      if (oursAt(e.target)) return; // [features] a scrolling dock or an editor takes this drag itself
       if (m.button !== 1 || pressing) return; // (a press arrives as pointerdown and then mousedown)
       // look through whatever Steam puts over a row mid-animation, and remember the row we moved last
       const el = rowAt(doc, win, m.clientX, m.clientY) ?? activeRowAt(m.clientX, m.clientY);
@@ -4494,6 +4534,7 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
 // whatever CSS Loader theme is active.
 const Overlay: FC = () => {
   const s = useSettings();
+  const busy = !!edit.use(); // [features] a dock is being edited on screen: the arrows and clock button wait
   const anchor = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
@@ -4525,10 +4566,11 @@ const Overlay: FC = () => {
         createPortal(
           <div data-ma-root="1" ref={rootRef}>
             <style>{CSS}</style>
-            <ClockButton doc={doc} />
+            {!busy && <ClockButton doc={doc} />}
             <AccessibilityShortcut doc={doc} />
-            {!hidden && <HoverArrows doc={doc} />}
-            {s.docks.map((d, i) => (dockHidden[i] ? null : <Dock key={`dock-${d.id}`} doc={doc} index={i} />))}
+            {!hidden && !busy && <HoverArrows doc={doc} />}
+            {s.docks.map((d, i) => (dockHidden[i] && !busy ? null : <Dock key={`dock-${d.id}`} doc={doc} index={i} />))}
+            <EditLayer doc={doc} />
           </div>,
           doc.body
         )}
@@ -4879,7 +4921,8 @@ const TickSlider: FC<ComponentProps<typeof SliderField> & { tick: number; allTic
 }) => {
   const min = props.min ?? 0;
   const max = props.max ?? 100;
-  const spacing = gcd(tick - min, max - min) || max - min || 1;
+  // (at most 200 marks: on a long slider the default's mark is then within half a percent of its exact spot)
+  const spacing = Math.max(gcd(tick - min, max - min) || max - min || 1, (max - min) / 200);
   return (
     <SliderField
       {...props}
@@ -5421,6 +5464,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
   const upd = (patch: Partial<DockCfg>) => updateDock(index, patch);
   const cur = () => dockCfg(current, index) ?? NO_DOCK;
   const hover = s.dockMode === "hover";
+  const reach = placeLimits(); // [features] how far the distance sliders go
   // While a custom button is being moved with its arrows, its settings section (and the others) stay
   // where they were, so it can be moved several places in a row; the sections are put in the new order
   // when the pointer / focus leaves that section, or the panel closes.
@@ -5493,7 +5537,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   onChange={(e) => upd({ dockName: e.target.value.slice(0, DOCK_NAME_MAX) })}
                 />
               </PanelSectionRow>
-              <Collapsible title="Dock Location" id={`${idp}loc`} nested closes={[`${idp}app`, `${idp}custom`]}>
+              <Collapsible title="Dock Location" id={`${idp}loc`} nested closes={[`${idp}app`, `${idp}scroll`, `${idp}custom`]}>
+                {moveDockRow(s) /* [features] */}
                 <PanelSectionRow>
                   <BelowDropdown
                     label={hover ? "Hover Spot Corner" : "Dock Corner"}
@@ -5508,8 +5553,8 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     label="Distance from Side Edge"
                     value={s.dockX}
                     min={0}
-                    max={1000}
-                    step={5}
+                    max={reach.x}
+                    step={placeStep()}
                     showValue
                     onChange={(v) => upd({ dockX: v })}
                   />
@@ -5527,7 +5572,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     }
                     value={s.dockY}
                     min={0}
-                    max={200}
+                    max={reach.y}
                     step={1}
                     showValue
                     onChange={(v) => upd({ dockY: v })}
@@ -5537,7 +5582,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
               {/* Simple view (20k): Button Tint, Button Opacity, Apply a Stroke Around Buttons, Dock Backdrop and its
                   Backdrop Tint. "Advanced Appearance Settings" adds Backdrop Opacity and everything else; the roll-out
                   options come last. */}
-              <Collapsible title="Dock Appearance" id={`${idp}app`} nested closes={[`${idp}loc`, `${idp}custom`]}>
+              <Collapsible title="Dock Appearance" id={`${idp}app`} nested closes={[`${idp}loc`, `${idp}scroll`, `${idp}custom`]}>
                 <PanelSectionRow>
                   <BelowDropdown
                     label="Button Tint"
@@ -5832,8 +5877,17 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   <AdvToggle adv={adv} onToggle={setAdv} />
                 </PanelSectionRow>
               </Collapsible>
+              {FEATURES.scrollDock && (
+                // [features]
+                <ScrollSettingsArea id={s.id}>
+                <Collapsible title="Dock Scrolling" id={`${idp}scroll`} nested closes={[`${idp}loc`, `${idp}app`, `${idp}custom`]}>
+                  {scrollSettings(s, upd)}
+                </Collapsible>
+                </ScrollSettingsArea>
+              )}
               <div data-ma-custom-group="">
-              <Collapsible title="Custom Buttons" id={`${idp}custom`} nested closes={[`${idp}loc`, `${idp}app`]}>
+              <Collapsible title="Custom Buttons" id={`${idp}custom`} nested closes={[`${idp}loc`, `${idp}app`, `${idp}scroll`]}>
+              {arrangeRow(s) /* [features] */}
               {(frozenOrder
                 ? [...s.customButtons].sort((x, y) => {
                     const ix = frozenOrder.indexOf(x.id);
@@ -5881,7 +5935,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   />
                 </div>
               ))}
-              {s.customButtons.length < MAX_CUSTOM_BUTTONS && (
+              {s.customButtons.length < maxButtons(s) && (
               <div style={{ paddingTop: 16 }}>
               <PanelSectionRow>
                 {/* Opens the Action list first (Steam's pop-up menu): the button is made from the choice;
@@ -6355,6 +6409,24 @@ const SafeOverlay: FC = () => (
 );
 
 // ---------- plugin entry ----------
+
+// [features] Everything src/features/ needs from this file.
+setKit({
+  docks: () => current.docks.map((_, i) => dockCfg(current, i)!),
+  dockName: (i) => dockLabel(dockCfg(current, i), i),
+  saveDock: (i, patch) => updateDock(i, patch as Partial<DockCfg>),
+  mainWindow: () => mainDocument()?.defaultView ?? null,
+  leavePanel: () => {
+    breatheDockSoon(null);
+    setBreathe(null);
+    peekDockSoon(null);
+    armScrollGuard(mainDocument(), true);
+    callIf(Navigation, "CloseSideMenus");
+  },
+  backToPanel: openPluginPanel,
+  log: (msg) => void logDebug(msg).catch(() => {}),
+  ui: { Row: PanelSectionRow, Button: ButtonItem, Toggle: ToggleField, Dropdown: BelowDropdown, Slider: TickSlider },
+});
 
 export default definePlugin(() => {
   getPluginName()

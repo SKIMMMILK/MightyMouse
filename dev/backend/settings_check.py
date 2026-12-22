@@ -1,7 +1,7 @@
 # Checks main.py's settings handling outside Decky: a fresh install, reloading, deleting every dock, repairing
 # bad data, and converting settings files saved by older test builds (first dock at the top level with built-in
 # buttons, docks 2-4 in "extraDocks") into the dock list. Run:  python3 dev/backend/settings_check.py
-import asyncio, copy, importlib.util, os, sys
+import asyncio, copy, importlib.util, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # the stand-in decky module
 spec = importlib.util.spec_from_file_location("main", os.path.join(HERE, "..", "..", "main.py"))
@@ -59,4 +59,15 @@ async def reset_check():
     p = await start({**fresh, "arrows": False, "docks": pre20j})
     return await p.reset_settings()
 check("20j: Reset All Settings gives a fresh install's settings", asyncio.run(reset_check()), fresh)
+# [features] Dock Scrolling's options and the longer button list
+b = [{"id": f"b{i}", "label": "", "keys": [], "action": "home"} for i in range(60)]
+o = load({**fresh, "docks": [dict(id="s", dockScroll=True, scrollLength=330, scrollLoop=True, scrollEdge="shelf", scrollArrows=False, scrollTrack="after", customButtons=b), dict(id="t", dockScroll="yes", scrollLength="x")]})["docks"]
+keys = ("dockScroll", "scrollLength", "scrollLoop", "scrollEdge", "scrollArrows", "scrollTrack")
+check("features: scrolling options kept, at most 50 buttons", ([o[0][k] for k in keys], len(o[0]["customButtons"])), ([True, 330, True, "shelf", False, "after"], 50))
+check("features: missing or wrong ones get their defaults", [o[1][k] for k in keys], [False, 240, False, "fade", True, "before"])
+import re
+ts = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/features/scroll-config.ts")).read()
+ts = re.search(r"SCROLL_DEFAULTS: ScrollCfg = \{(.*?)\};", ts, re.S).group(1)
+ts = {k: json.loads(v) for k, v in re.findall(r"(\w+): ([^,\s]+)", ts)}
+check("features: same defaults in main.py and scroll-config.ts", ts, main.FEATURE_DOCK_DEFAULTS)
 print("ALL PASSED" if not fails else f"{fails} FAILED"); sys.exit(1 if fails else 0)

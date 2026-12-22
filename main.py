@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-22a"
+BUILD = "2026-12-22-x1"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -119,6 +119,17 @@ DOCK_DEFAULTS = {
     "tabOpacity": 60,          # the tab's own opacity in %
     "rollClick": False,        # roll-out with a visible tab: only a click on the tab rolls the dock out
 }
+# [features] Options of the features in src/features/ (mirrored from scroll-config.ts there).
+FEATURE_DOCK_DEFAULTS = {
+    "dockScroll": False,       # "Scrolling Dock": a set length, its buttons scroll inside it
+    "scrollLength": 240,       # px along the dock at 100 % size
+    "scrollLoop": False,       # comes back around instead of a start and an end
+    "scrollEdge": "fade",      # fade | shelf
+    "scrollArrows": True,      # arrows at the ends
+    "scrollTrack": "before",   # none | before (above / left) | after (below / right)
+}
+DOCK_DEFAULTS.update(FEATURE_DOCK_DEFAULTS)
+MAX_BUTTONS = 50               # per dock (the panel offers 20, or 50 on a scrolling dock)
 DOCK_KEYS = tuple(DOCK_DEFAULTS)
 MAX_DOCKS = 4
 MAIN_DOCK = {
@@ -514,7 +525,7 @@ class Plugin:
         out = []
         if not isinstance(raw, list):
             return out
-        for b in raw[:20]:  # at most 20 custom buttons per dock
+        for b in raw[:MAX_BUTTONS]:
             if not isinstance(b, dict):
                 continue
             keys = [k for k in b.get("keys", []) if isinstance(k, str) and k in KEYMAP]

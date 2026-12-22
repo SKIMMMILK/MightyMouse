@@ -25,7 +25,7 @@ To compare two versions of the code, run the tests on each and compare the folde
     bash test-rig/run-all.sh results-after
     diff -r test-rig/results-before test-rig/results-after
 
-The tests print what they observe rather than pass/fail, so a comparison is the way to read them. Lines with
+The tests print what they observe rather than pass/fail (except t71 to t74, which print PASS or FAIL for each check), so a comparison is the way to read them. Lines with
 timings (animation samples every 50 ms, pixels a row coasted) vary a little between runs; anything else that
 changes is a real change in behaviour. Every test ends with `errors: none` when the page threw no errors.
 
@@ -119,6 +119,10 @@ Older tests are named by number only; the label in brackets is the build round t
 | t68 | [20g] every main section's switch: off keeps title, switch and description, hides the bar and contents, saves only the switch; Mouse Navigation back on restores its rows; [20h] one main section open at a time, Light Up on Hover in the clock section, chord rows directly in their section, divider after Open in Web Pages Too (only there), titles copy the Help title's look |
 | t69 | [20j] roll-out tab (size, look, arrow / name / nothing, Roll Out Requires Click: hover does nothing, click rolls out, leaving rolls back), roll-out shown once when switching, whole dock breathing in its settings (one button in Custom Buttons), Add a Custom Button opens the Action menu first (closing adds nothing), Mouse Navigation's Collapse This Section shuts the section, one line after the keyboard section, plus icons, Reset All Settings asks first; [21a] Visible Rollout Button choices (Arrow / Dock Name / Blank / Custom Text), its own tint and opacity, Button Opacity's default mark 80 on a roll-out dock, roll-out preview after 0.5 s; [21b] Rollout Advanced Settings holds the roll-out options and hides with the advanced view, line after Custom Text |
 | t70 | [22a] Steam's keyboard in a game's own window hides every dock unless the Steam menu / Quick Access is open; Big Picture's window (also while a game loads) hides only covered docks |
+| t71 | [features, checks itself] Move Dock on Screen: every corner x layout, size, backdrop, roll-out; limits, corner lines, mouse, touch, keys, controller events, saving and leaving |
+| t72 | [features, checks itself] Rearrange Dock Buttons: tabs on the right side, sliding, order on the dock / saved / in the settings, saving and leaving, touch, docks longer than the screen |
+| t73 | [features, checks itself] Dock Scrolling's arithmetic on 24,000 random cases (no holes, every button reachable, trackbar pieces) |
+| t74 | [features, checks itself] Dock Scrolling on screen: set length, wheel, arrows, middle-drag and coasting, trackbar, carousel, edges, touch, roll-out, settings |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

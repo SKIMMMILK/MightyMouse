@@ -2,6 +2,7 @@ declare module "react" {
   export type ReactNode = any;
   export type CSSProperties = Record<string, any>;
   export type FC<P = {}> = (props: P) => any;
+  export type PointerEvent<T = Element> = { button: number; buttons: number; clientX: number; clientY: number; pointerId: number; pointerType: string; currentTarget: T; target: EventTarget; preventDefault(): void; stopPropagation(): void };
   export type ComponentProps<T> = T extends (p: infer P) => any ? P : any;
   export type MutableRef<T> = { current: T };
   export class Component<P = any, S = any> { props: P; state: S; setState(s: any): void; constructor(p: P); render(): any; }

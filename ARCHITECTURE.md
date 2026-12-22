@@ -13,6 +13,8 @@ Testing · Audit notes and items for discussion · Known limits
 - `src/index.tsx` - frontend (TypeScript/React running inside Steam's UI). One file, split into sections marked
   `// ---------- name ----------` (see the code map). Overlay (row arrows, docks, clock button, Accessibility-page
   button), settings panel, on-screen-keyboard logic, middle-drag.
+- `src/features/` - bigger features in files of their own, each with an on/off flag, joined to `index.tsx` only at
+  places marked `[features]`. Start with `src/features/README.md`.
 - `main.py` - backend (Python, runs as root inside Decky). Settings storage, mouse-button chords, virtual keyboard,
   Steam web-browser text-field watcher, audio output switching, Game Mode check. Sections marked `# ---- name ----`.
 - `plugin.json` - Decky metadata; `"flags": ["root"]` is needed to read `/dev/input`.
