@@ -82,7 +82,7 @@ const { chromium } = require("playwright");
   // (21b) hiding the advanced view also hides Rollout Advanced Settings
   const rollBtn = () => p.evaluate(() => Array.from(document.querySelectorAll("#content button")).map((x) => x.textContent.trim()).filter((t) => /Rollout Advanced Settings/.test(t)).join(" | ") || "none");
   console.log("rollout button now:", await rollBtn());
-  await click("Hide Advanced Appearance Settings"); await p.waitForTimeout(300);
+  await click("Hide All Advanced Appearance Settings"); await p.waitForTimeout(300);
   console.log("advanced hidden:", await rollBtn());
   await click("Advanced Appearance Settings"); await p.waitForTimeout(300);
   console.log("advanced shown again:", await rollBtn(), "| roll-out options shown:", await p.evaluate(() => !!document.querySelector("#content [data-label='Visible Rollout Button']")));

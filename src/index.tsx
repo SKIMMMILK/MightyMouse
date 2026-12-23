@@ -883,7 +883,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-22-x1";
+const BUILD = "2026-12-23-x2";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -4429,6 +4429,23 @@ function keyboardInDom(doc: Document, win: Window): DOMRect | null {
   return null;
 }
 
+// Calls `f` the moment Steam's "keyboard is showing" value changes, when that value can be followed (it is an
+// observable object on current Steam). Returns how to stop, or null when it cannot (then only polling tells).
+function followKbFlag(vkm: Rec | undefined, f: () => void): (() => void) | null {
+  try {
+    const v = vkm?.IsShowingVirtualKeyboard as Rec | undefined;
+    if (!v || typeof v !== "object" || typeof v.Subscribe !== "function") return null;
+    const sub = (v.Subscribe as (cb: () => void) => unknown).call(v, f);
+    return () => {
+      if (typeof sub === "function") (sub as () => void)();
+      else callIf(sub, "Unsubscribe");
+    };
+  } catch {
+    return null;
+  }
+}
+const KB_GONE_WAIT = 700; // ms: after a game's keyboard goes, Steam's window still shows while it fades away
+
 // Diagnostics: the class names of what sits at the bottom centre of the screen (where Steam's
 // keyboard appears), so its real class names can be read from the log after it was opened.
 function bottomStack(doc: Document, win: Window): string {
@@ -4459,9 +4476,30 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
 
     let notes = "";
     let notesLeft = 40;
+    let overGameUntil = 0; // a game's window: keep the docks away until then, though the keyboard has just gone
+    let busy = false;
+    const followed = new Map<unknown, () => void>(); // keyboard managers whose flag is followed
 
     const tick = () => {
+      if (busy) return;
+      busy = true;
+      try {
+        look();
+      } finally {
+        busy = false;
+      }
+    };
+    const look = () => {
       const inGame = isGameWindow(win);
+      // in a game's window a change of any Steam window's flag is acted on at once, before the window is drawn
+      if (inGame)
+        for (const x of steamInstances()) {
+          const v = x.VirtualKeyboardManager as Rec | undefined;
+          if (!v || followed.has(v)) continue;
+          const stop = followKbFlag(v, tick);
+          followed.set(v, stop ?? (() => {}));
+          logDebug(`game window: keyboard flag ${stop ? "followed" : "polled"}`).catch(() => {});
+        }
       let flag = kbFlag(findVkm(win)?.vkm);
       if (inGame && flag !== true && steamInstances().some((x) => kbFlag(x.VirtualKeyboardManager as Rec | undefined) === true)) flag = true;
       // The page scan runs twice a second normally, but on every (faster) tick while the keyboard
@@ -4479,8 +4517,12 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
         kbSince = 0;
       }
       // in a game's window with no Steam menu open: the keyboard alone is showing over the game, so no dock
-      const menu = kb && inGame ? sideMenuFor(win) : 0;
-      const kbOverGame = kb && inGame && !menu;
+      const menu = inGame && (kb || Date.now() < overGameUntil) ? sideMenuFor(win) : 0;
+      if (kb && inGame && !menu) overGameUntil = Date.now() + KB_GONE_WAIT;
+      // (just gone counts too, or the docks would flash up while Steam's window fades; a Steam menu ends the wait)
+      const kbOverGame = inGame && !menu && Date.now() < overGameUntil;
+      const root = doc.querySelector<HTMLElement>("[data-ma-root]");
+      if (root) root.style.opacity = kbOverGame ? "0" : ""; // at once; the docks themselves go with the next redraw
       if (inGame && notesLeft > 0) {
         const now = `dom=${!!domRect} ${instanceNotes()}`;
         if (now !== notes) {
@@ -4497,7 +4539,7 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
           const r = dEl.getBoundingClientRect();
           if (r.width > 0) lastDockRects[i] = r;
         }
-        let h = kb;
+        let h = kb || kbOverGame;
         const d = lastDockRects[i];
         if (kb && domRect && d && !kbOverGame) {
           const k = domRect;
@@ -4525,7 +4567,18 @@ function useOverlayHidden(doc: Document | null): { hidden: boolean; dockHidden: 
       timer = win.setTimeout(loop, was.startsWith("true") || isGameWindow(win) ? 100 : 250);
     };
     loop();
-    return () => win.clearTimeout(timer);
+    doc.addEventListener("visibilitychange", tick); // a game's window being shown or put away
+    return () => {
+      win.clearTimeout(timer);
+      doc.removeEventListener("visibilitychange", tick);
+      followed.forEach((stop) => {
+        try {
+          stop();
+        } catch {
+          /* already gone */
+        }
+      });
+    };
   }, [doc]);
   return state;
 }
@@ -5167,10 +5220,14 @@ const Collapsible: FC<{
   // shut section, an open one ends with its own last row's line.
   const barRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<HTMLDivElement>(null); // extra space after an expanded section (see below)
   const rowRef = useRef<HTMLDivElement>(null); // the bar of a nested or plain group (see stopAtTop)
   // Steam's normal gap between sections looks too big under a row of shut sections. The real spacing
   // is measured on screen and the next section pulled up, so the space after this section's line
   // matches the space between its title and its bar (whatever sizes Steam and CSS themes use).
+  // While the section is expanded that space is doubled, so the next title stands clear of its last setting.
+  const hasBody = Children.toArray(children).length > 0;
+  const barShown = !master || (master.on && hasBody);
   useLayoutEffect(() => {
     if (!header) return undefined;
     const tighten = () => {
@@ -5191,8 +5248,9 @@ const Collapsible: FC<{
         let above = bar.previousElementSibling;
         if (above?.hasAttribute("data-ma-desc")) above = above.querySelector("[data-ma-desc-text]");
         const t = textBox(above);
-        const btn = bar.firstElementChild ?? bar;
-        const target = t ? Math.max(4, btn.getBoundingClientRect().top - t.bottom) : 12;
+        // (switched off there is no bar, only its line, at the same distance: spaced like a shut section)
+        const barTop = bar.firstElementChild ? bar.firstElementChild.getBoundingClientRect().top : bar.getBoundingClientRect().bottom - 1;
+        const target = t ? Math.max(4, barTop - t.bottom) : 12;
         let root: HTMLElement | null = bar.parentElement;
         for (let i = 0; root && !root.nextElementSibling && i < 3; i++) root = root.parentElement;
         const next = root?.nextElementSibling ?? null;
@@ -5200,8 +5258,10 @@ const Collapsible: FC<{
         const leaf = Array.from(next.querySelectorAll("*")).find((e) => e.children.length === 0 && (e.textContent ?? "").trim());
         const nt = textBox(leaf ?? next);
         if (!nt) return;
-        const gap = nt.top - end.getBoundingClientRect().bottom;
+        const room = roomRef.current;
+        const gap = nt.top - end.getBoundingClientRect().bottom - (room?.getBoundingClientRect().height ?? 0);
         if (gap > target + 1) end.style.marginBottom = `${-(gap - target)}px`;
+        if (room) room.style.height = open && barShown ? `${Math.min(gap, target)}px` : "0px"; // eases, like the section
       } catch {
         /* spacing is cosmetic */
       }
@@ -5214,9 +5274,7 @@ const Collapsible: FC<{
       if (t1) w?.clearTimeout(t1);
       if (t2) w?.clearTimeout(t2);
     };
-  }, [header, open, mounted]);
-  const hasBody = Children.toArray(children).length > 0;
-  const barShown = !master || (master.on && hasBody);
+  }, [header, open, mounted, barShown]);
   const headerRow = header ? (
     <>
       {master && (
@@ -5359,6 +5417,7 @@ const Collapsible: FC<{
         />
       )}
       {header && <div ref={endRef} />}
+      {header && <div ref={roomRef} data-ma-room="" style={{ height: 0, transition: "height .3s ease" }} />}
     </>
   );
 };
@@ -5410,9 +5469,10 @@ const SectionSwitch: FC<{ on: boolean; set: (on: boolean) => void; title: string
 };
 
 // The plugin's settings panel (shown in the Quick Access menu), section by section.
-// "Advanced Appearance Settings" / "Hide Advanced Appearance Settings" at the bottom of Dock Appearance. Hiding
+// "Advanced Appearance Settings" / "Hide Advanced Appearance Settings" at the bottom of Dock Appearance ("Hide All
+// ..." while the Rollout Advanced Settings show too: it hides both, and is the only way to hide those). Hiding
 // brings Dock Appearance's bar to near the top of the panel, so the whole (now shorter) group is in view.
-const AdvToggle: FC<{ adv: boolean; onToggle: (on: boolean) => void; bottomSeparator?: string }> = ({ adv, onToggle, bottomSeparator }) => {
+const AdvToggle: FC<{ adv: boolean; all?: boolean; onToggle: (on: boolean) => void; bottomSeparator?: string }> = ({ adv, all, onToggle, bottomSeparator }) => {
   const toBar = useContext(ToBarCtx);
   return (
     <ButtonItem
@@ -5427,7 +5487,7 @@ const AdvToggle: FC<{ adv: boolean; onToggle: (on: boolean) => void; bottomSepar
         // hiding works like the "Collapse ..." buttons, so it wears their up arrows
         <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
           {upMark}
-          Hide Advanced Appearance Settings
+          {all ? "Hide All Advanced Appearance Settings" : "Hide Advanced Appearance Settings"}
           {upMark}
         </span>
       ) : (
@@ -5436,22 +5496,6 @@ const AdvToggle: FC<{ adv: boolean; onToggle: (on: boolean) => void; bottomSepar
     </ButtonItem>
   );
 };
-
-// "Rollout Advanced Settings" / "Hide Rollout Advanced Settings": right under "Dock Rolls Out or Always On" on a
-// roll-out dock; the roll-out options show under it.
-const RolloutToggle: FC<{ on: boolean; onToggle: (on: boolean) => void }> = ({ on, onToggle }) => (
-  <ButtonItem layout="below" onClick={() => onToggle(!on)}>
-    {on ? (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-        {upMark}
-        Hide Rollout Advanced Settings
-        {upMark}
-      </span>
-    ) : (
-      "Rollout Advanced Settings"
-    )}
-  </ButtonItem>
-);
 
 // ---------- one dock's settings ----------
 // The settings of dock number `index` (every dock has the same options; its buttons are its custom buttons).
@@ -5735,9 +5779,12 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                         }}
                       />
                     </PanelSectionRow>
-                    {hover && (
+                    {/* opens the roll-out options in its place; "Hide All Advanced Appearance Settings" shuts them */}
+                    {hover && !rollAdv && (
                       <PanelSectionRow>
-                        <RolloutToggle on={rollAdv} onToggle={setRollAdv} />
+                        <ButtonItem layout="below" onClick={() => setRollAdv(true)}>
+                          Rollout Advanced Settings
+                        </ButtonItem>
                       </PanelSectionRow>
                     )}
                     {hover && rollAdv && (
@@ -5874,7 +5921,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                   </>
                 )}
                 <PanelSectionRow>
-                  <AdvToggle adv={adv} onToggle={setAdv} />
+                  <AdvToggle adv={adv} all={hover && rollAdv} onToggle={setAdv} />
                 </PanelSectionRow>
               </Collapsible>
               {FEATURES.scrollDock && (
@@ -6339,6 +6386,7 @@ async function resetAllSettings() {
   current = { ...DEFAULTS, ...s };
   openGroups.clear();
   advancedShown.clear();
+  rolloutShown.clear();
   collapseAll();
   settingsSignal.notify();
   logDebug("all settings reset to their defaults").catch(() => {});
