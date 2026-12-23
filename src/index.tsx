@@ -874,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23a";
+const BUILD = "2026-12-23b";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -3221,6 +3221,35 @@ function sharedInterval(win: Window, ms: number, fn: () => void): () => void {
   };
 }
 
+// Redraws the dock when its window's size or scale changes (a game's Steam window starts small and grows; a screen
+// is plugged in). Without this a dock measured from the right or bottom edge stayed where the old size put it. The
+// slow check is for a change that comes without a resize event.
+function useWindowSize(win: Window | null) {
+  const [, redraw] = useState(0);
+  useSafeEffect(() => {
+    if (!win) return undefined;
+    const now = () => `${win.visualViewport?.width || win.innerWidth}x${win.visualViewport?.height || win.innerHeight}@${win.devicePixelRatio}`;
+    let was = now();
+    redraw((n) => n + 1); // it may have changed between drawing and here
+    const check = () => {
+      const size = now();
+      if (size === was) return;
+      logDebug(`dock: window size ${was} -> ${size}`).catch(() => {});
+      was = size;
+      redraw((n) => n + 1);
+    };
+    const vv = win.visualViewport;
+    win.addEventListener("resize", check);
+    vv?.addEventListener("resize", check);
+    const stop = sharedInterval(win, 500, check);
+    return () => {
+      win.removeEventListener("resize", check);
+      vv?.removeEventListener("resize", check);
+      stop();
+    };
+  }, [win]);
+}
+
 // ---------- the dock's behaviour, in named parts (D6) ----------
 // The Dock component below draws a dock; these hooks are what it does over time. Each takes what it needs and
 // keeps its own state, so a part can be found, read and changed on its own.
@@ -3578,6 +3607,7 @@ const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   }, [needIcons, win]);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  useWindowSize(win);
   const { open, hold, tabClick } = useDockRollOut(doc, win, hover, index, panelRef);
   useYieldToSteamBar(doc, win, s.dockEnabled, index, panelRef);
   // how far the dock is moved right to get out from under Steam's left-hand menu
@@ -5182,7 +5212,7 @@ const Collapsible: FC<{
   // Steam's normal gap between sections looks too big under a row of shut sections. The real spacing
   // is measured on screen and the next section pulled up, so the space after this section's line
   // matches the space between its title and its bar (whatever sizes Steam and CSS themes use).
-  // While the section is expanded that space is doubled, so the next title stands clear of its last setting.
+  // While the section is expanded that space is about 2.4 times as big, so the next title stands clear of its last setting.
   const hasBody = Children.toArray(children).length > 0;
   const barShown = !master || (master.on && hasBody);
   useLayoutEffect(() => {
@@ -5218,7 +5248,7 @@ const Collapsible: FC<{
         const room = roomRef.current;
         const gap = nt.top - end.getBoundingClientRect().bottom - (room?.getBoundingClientRect().height ?? 0);
         if (gap > target + 1) end.style.marginBottom = `${-(gap - target)}px`;
-        if (room) room.style.height = open && barShown ? `${Math.min(gap, target)}px` : "0px"; // eases, like the section
+        if (room) room.style.height = open && barShown ? `${Math.min(gap, target) * 1.4}px` : "0px"; // eases, like the section
       } catch {
         /* spacing is cosmetic */
       }
@@ -5717,6 +5747,7 @@ const DockSettings: FC<{ index: number }> = ({ index }) => {
                     <PanelSectionRow>
                       <BelowDropdown
                         label="Dock Rolls Out or Always On"
+                        bottomSeparator={hover && !rollAdv ? "none" : undefined} // its Rollout Advanced Settings button belongs to it
                         rgOptions={[
                           { data: "always", label: "Always Visible" },
                           { data: "hover", label: "Roll Out When Hovering a Spot" },
