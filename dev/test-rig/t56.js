@@ -78,7 +78,7 @@ const openRoll = (p) => p.evaluate(() => { const b = Array.from(document.querySe
   await setDrop("Dock Rolls Out or Always On", "hover"); await p.waitForTimeout(150); await openRoll(p); await p.waitForTimeout(150); // choosing roll-out again while already roll-out: kept
   console.log("roll-out chosen again while already roll-out: direction", await p.evaluate(() => Array.from(document.querySelectorAll("#content [data-opts]")).find((x) => x.textContent.startsWith("Roll Out Direction")).getAttribute("data-sel")));
   console.log("advanced view, roll-out:", JSON.stringify(await appearance()));
-  await bar("Hide Advanced Appearance Settings"); await p.waitForTimeout(250);
+  await bar("Hide All Advanced Appearance Settings"); await p.waitForTimeout(250);
   console.log("hidden again:", JSON.stringify(await appearance()));
   console.log("errors:", errs.length ? errs : "none");
   await b.close();

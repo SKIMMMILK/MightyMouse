@@ -207,6 +207,11 @@ loading screen. So the rule goes by window (`isGameWindow`), not by whether a ga
 Steam window's flag is read (`steamInstances`) and the page is always scanned; keyboard up with no side menu open
 (`sideMenuFor`) hides every dock. Big Picture's window always keeps the overlap rule. Changes in a game's window are
 logged as `game window: ...` (at most 40). Tested in the rig (t70), not yet confirmed on the device.
+**No flash of the docks (23a):** in a game's window each Steam window's keyboard flag is followed where Steam offers it
+(`followKbFlag`, `Subscribe` on the observable), so the docks go in the same moment (the overlay's opacity is set to 0
+before the next redraw); otherwise the 100 ms check does it. When the keyboard goes, the docks wait 0.7 s
+(`KB_GONE_WAIT`), because Steam's window still shows over the game while it fades; an opened Steam menu or Quick Access
+ends the wait. The log says `keyboard flag followed` or `polled`.
 *Hiding on the game-loading screen was tried and removed*: detecting the black throbber screen was costly and fragile.
 
 **Dock under Steam's left menu (`Dock`, `followMenu`).** A real log showed the left-hand Steam menu takes mouse input
@@ -376,9 +381,9 @@ Appearance) and "Collapse All Dock Sections" (which shuts every dock section and
 Button Tint, Button Opacity, Apply a Stroke Around Buttons, Dock Backdrop and (with the backdrop) Backdrop Tint.
 "Advanced Appearance Settings" at the bottom shows everything else (Backdrop Opacity, Button Layout, Button
 Alignment and All Buttons Uniform Width for a column, Dock Size, Button Gaps, then "Dock Rolls Out or Always On";
-on a roll-out dock a "Rollout Advanced Settings" button (`RolloutToggle`, `rolloutShown`, 21b) under it shows the
-roll-out options, and hiding the advanced view hides those too) (and turns
-into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons); remembered per dock until Steam / the plugin restarts. The roll-out
+on a roll-out dock a "Rollout Advanced Settings" button (`rolloutShown`) under it gives way to the roll-out options;
+the button at the bottom then reads "Hide All Advanced Appearance Settings" and shuts both levels, 23a). The button
+turns into "Hide Advanced Appearance Settings", between up arrows like the "Collapse ..." buttons; remembered per dock until Steam / the plugin restarts. The roll-out
 options come last. Switching a dock to "Roll Out When Hovering a Spot" sets Roll Out Direction from its corner
 (top corners roll down, bottom corners up), every time, so a new roll-out dock never rolls out off the screen;
 choosing roll-out again on a dock that already rolls out keeps the user's direction. Switching to roll-out (20j)
@@ -435,7 +440,8 @@ last row's own line (`withoutLastLine`), so there is exactly one whatever Steam 
 row lines, which it drew after some last rows and not others, giving doubled or missing lines.
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
-text between Steam's section title and its bar, open or shut. The spacing code (`tighten`) measures from the
+text between Steam's section title and its bar, open or shut. While a main section is expanded the space before the next title is doubled (`data-ma-room`, 23a); shut or switched
+off it is the normal one. The spacing code (`tighten`) measures from the
 description's text (not its box), so the gap after a shut section's line still equals the gap above its bar.
 
 **Settings panel: groups, closers, breathing, peeking.** Every group starts closed and remembers being open for the
