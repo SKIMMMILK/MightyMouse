@@ -123,7 +123,8 @@ Older tests are named by number only; the label in brackets is the build round t
 | t72 | [features, checks itself] Rearrange Dock Buttons: tabs on the right side, sliding, order on the dock / saved / in the settings, saving and leaving, touch, docks longer than the screen |
 | t73 | [features, checks itself] Dock Scrolling's arithmetic on 24,000 random cases (no holes, every button reachable, trackbar pieces) |
 | t74 | [features, checks itself] Dock Scrolling on screen: set length, wheel, arrows, middle-drag and coasting, trackbar, carousel, edges, touch, roll-out, settings |
-| t75 | [23a] double space after an expanded main section only (shut, replaced, switched off: normal); Rollout Advanced Settings' button gives way to its options, Hide All shuts both |
+| t75 | [23a] bigger space (over double) after an expanded main section only (shut, replaced, switched off: normal); Rollout Advanced Settings' button gives way to its options, Hide All shuts both; [23b] no line between Dock Rolls Out or Always On and Rollout Advanced Settings |
+| t76 | [23b] docks follow the window's size: every corner's hover spot, tab and roll-out right after the window grows or shrinks |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

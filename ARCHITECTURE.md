@@ -209,6 +209,9 @@ loading screen. So the rule goes by window (`isGameWindow`), not by whether a ga
 Steam window's flag is read (`steamInstances`) and the page is always scanned; keyboard up with no side menu open
 (`sideMenuFor`) hides every dock. Big Picture's window always keeps the overlap rule. Changes in a game's window are
 logged as `game window: ...` (at most 40). Tested in the rig (t70), not yet confirmed on the device.
+**Window size (23b, `useWindowSize`):** a dock is drawn from its window's size, so it is redrawn when that changes. A game's
+Steam window can start small and grow; before, a right- or bottom-anchored roll-out dock then kept its spot in the old
+place while hovering worked at the new one (t76). Logged as `dock: window size ... -> ...`.
 **No flash of the docks (23a):** in a game's window each Steam window's keyboard flag is followed where Steam offers it
 (`followKbFlag`, `Subscribe` on the observable), so the docks go in the same moment (the overlay's opacity is set to 0
 before the next redraw); otherwise the 100 ms check does it. When the keyboard goes, the docks wait 0.7 s
@@ -442,7 +445,7 @@ last row's own line (`withoutLastLine`), so there is exactly one whatever Steam 
 row lines, which it drew after some last rows and not others, giving doubled or missing lines.
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
-text between Steam's section title and its bar, open or shut. While a main section is expanded the space before the next title is doubled (`data-ma-room`, 23a); shut or switched
+text between Steam's section title and its bar, open or shut. While a main section is expanded the space before the next title is about 2.4 times as big (`data-ma-room`, 23a/23b); shut or switched
 off it is the normal one. The spacing code (`tighten`) measures from the
 description's text (not its box), so the gap after a shut section's line still equals the gap above its bar.
 

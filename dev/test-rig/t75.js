@@ -37,8 +37,10 @@ const { chromium } = require("playwright");
   const click = async (t) => { const ok = await p.evaluate((t) => { const b = Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("\u25b8", "").trim() === t); b?.click(); return !!b; }, t); await p.waitForTimeout(600); return ok; };
   const state = () => p.evaluate(() => { const t = Array.from(document.querySelectorAll("#content button")).map((x) => x.textContent.trim()).filter((x) => /Advanced/.test(x)); return JSON.stringify(t) + " roll-out options: " + !!document.querySelector("#content [data-label='Visible Rollout Button']"); });
   await press("Show Dock"); await click("Main Dock"); await click("Dock Appearance"); console.log("appearance:", await state());
-  await click("Advanced Appearance Settings"); console.log("advanced:", await state());
-  await click("Rollout Advanced Settings"); console.log("rollout:", await state());
+  // (from the live tree: an element can point at React's previous copy of its row)
+  const line = () => p.evaluate(() => { const c = document.getElementById("content"); const root = c[Object.keys(c).find((k) => k.startsWith("__reactContainer"))].stateNode.current; const seen = []; const walk = (f) => { for (; f; f = f.sibling) { const m = f.memoizedProps; if (m && m.label === "Dock Rolls Out or Always On" && m.rgOptions) seen.push(String(m.bottomSeparator)); walk(f.child); } }; walk(root.child); return seen[0]; });
+  await click("Advanced Appearance Settings"); console.log("advanced:", await state(), "| line under Dock Rolls Out or Always On:", await line());
+  await click("Rollout Advanced Settings"); console.log("rollout:", await state(), "| line:", await line());
   await click("Hide All Advanced Appearance Settings"); console.log("hide all:", await state());
   await click("Advanced Appearance Settings"); console.log("advanced again:", await state());
   await click("Hide Advanced Appearance Settings"); console.log("plain hide:", await state());
