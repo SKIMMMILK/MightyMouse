@@ -883,7 +883,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23-x6";
+const BUILD = "2026-12-23-x7";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a

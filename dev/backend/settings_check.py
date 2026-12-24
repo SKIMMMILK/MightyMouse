@@ -59,6 +59,7 @@ async def reset_check():
     p = await start({**fresh, "arrows": False, "docks": pre20j})
     return await p.reset_settings()
 check("20j: Reset All Settings gives a fresh install's settings", asyncio.run(reset_check()), fresh)
+<<<<<<< HEAD
 # [features] Dock Scrolling's options and the longer button list
 b = [{"id": f"b{i}", "label": "", "keys": [], "action": "home"} for i in range(60)]
 o = load({**fresh, "docks": [dict(id="s", dockScroll=True, scrollLength=330, scrollLoop=True, scrollEdge="shelf", scrollArrows=False, scrollTrack="after", customButtons=b), dict(id="t", dockScroll="yes", scrollLength="x")]})["docks"]
@@ -70,4 +71,14 @@ ts = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/fe
 ts = re.search(r"SCROLL_DEFAULTS: ScrollCfg = \{(.*?)\};", ts, re.S).group(1)
 ts = {k: json.loads(v) for k, v in re.findall(r"(\w+): ([^,\s]+)", ts)}
 check("features: same defaults in main.py and scroll-config.ts", ts, main.FEATURE_DOCK_DEFAULTS)
+=======
+# 23f: Decky's update uninstalls the old version first, so _uninstall must keep the settings
+import tempfile
+tmp = tempfile.mkdtemp(); saved_dirs = {}
+for key in ("SETTINGS", "RUNTIME", "LOG"):
+    n = f"DECKY_PLUGIN_{key}_DIR"; saved_dirs[n] = getattr(main.decky, n, None); q = os.path.join(tmp, key); os.makedirs(q); open(os.path.join(q, "settings.json"), "w").write("{}"); setattr(main.decky, n, q)
+asyncio.run(main.Plugin()._uninstall())
+check("23f: uninstall / update keeps the settings, removes logs and runtime data", [os.path.exists(os.path.join(tmp, k, "settings.json")) for k in ("SETTINGS", "RUNTIME", "LOG")], [True, False, False])
+for n, v in saved_dirs.items(): setattr(main.decky, n, v)
+>>>>>>> audit
 print("ALL PASSED" if not fails else f"{fails} FAILED"); sys.exit(1 if fails else 0)

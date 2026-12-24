@@ -490,7 +490,8 @@ dropped, dock names are cut to 17 characters, at most 4 docks and 20 buttons per
 **Audio output (`cycle_audio_output`)** uses `pactl` (works with PipeWire and PulseAudio) run as the desktop user,
 whose session owns the audio devices.
 
-**Uninstall.** `_uninstall` removes the settings, runtime and log folders. The plugin never edits Steam/system config.
+**Uninstall.** `_uninstall` removes the runtime and log folders and keeps the settings (23f): Decky updates a plugin by
+uninstalling the old version first and calls `_uninstall` then too, so removing them wiped everything on each update. The plugin never edits Steam/system config.
 
 ## Performance
 
