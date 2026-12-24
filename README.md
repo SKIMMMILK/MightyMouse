@@ -1,8 +1,8 @@
 # Mighty Mouse (Decky plugin)
 
-Use Steam's Big Picture / gaming-mode interface with **only a mouse**. Built for accessibility
-(limited mobility, or sitting too far from the keyboard / controller). Made for SteamOS and
-Bazzite, tested on a Lenovo Legion Go.
+Use Steam's Big Picture / gaming-mode interface with **only a mouse**. Built for accessibility or general user comfort 
+(limited hand use from disability or from holding a pet or child, sitting reclined at a desk, or using a mouse on the TV before starting a cursor only game). Made for SteamOS and
+Bazzite, tested on a Lenovo Legion Go and Steam Deck.
 
 ## Features
 
