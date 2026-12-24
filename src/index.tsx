@@ -883,7 +883,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23-x5";
+const BUILD = "2026-12-23-x6";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -6465,7 +6465,7 @@ const Content: FC = () => {
   );
 };
 
-// "Reset All Settings to Default" (Help): asks first in Steam's own dialog ("Yes" / "Cancel"); without that
+// "Reset All Settings to Default" (Help): asks first in Steam's own dialog ("Yes, Reset All" / "Cancel"); without that
 // dialog the button asks for a second click instead. Everything goes back to a fresh install's settings.
 async function resetAllSettings() {
   const s = await resetSettingsCall();
@@ -6477,7 +6477,7 @@ async function resetAllSettings() {
   settingsSignal.notify();
   logDebug("all settings reset to their defaults").catch(() => {});
 }
-const RESET_QUESTION = "Are you sure? This will delete all user customizations and settings";
+const RESET_QUESTION = "Are you sure? This will delete all user customizations and settings in the Mighty Mouse plugin";
 const ResetAllButton: FC = () => {
   const [again, setAgain] = useState(false);
   useSafeEffect(() => {
@@ -6508,9 +6508,9 @@ const ResetAllButton: FC = () => {
             try {
               ui.showModal(
                 <Confirm
-                  strTitle="Reset All Settings to Default"
+                  strTitle="Reset All Mighty Mouse Settings to Default"
                   strDescription={RESET_QUESTION}
-                  strOKButtonText="Yes"
+                  strOKButtonText="Yes, Reset All"
                   strCancelButtonText="Cancel"
                   bDestructiveWarning
                   onOK={() => void resetAllSettings().catch(() => {})}
