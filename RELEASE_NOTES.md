@@ -16,5 +16,5 @@ First public release of Mighty Mouse: use Steam's Big Picture / gaming mode with
 **Install:** in Decky, turn on Developer mode (Settings > General), then Settings > Developer > Install Plugin from
 ZIP File with the ZIP below. Needs Decky Loader v3 or newer. Tested on a Lenovo Legion Go (Bazzite) and a Steam Deck.
 
-**Good to know:** the plugin runs as root, only to read mouse buttons; it has no network access. The code was written
-with AI, designed and tested by SKIMMMILK. Both are explained in the README.
+**Good to know:** the plugin runs as root, to read mouse buttons and press the keys you assign. It never goes online. The
+code was written with AI; SKIMMMILK designed and tested it. The README explains both.
