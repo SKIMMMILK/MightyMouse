@@ -8,7 +8,8 @@ decky-plugin-template README.
 2. (Done) Public GitHub repository: SKIMMMILK/MightyMouse. Branches: `main` (stable), `dev` (test builds).
 3. **To do:** commit `pnpm-lock.yaml` (made by `pnpm i`), then switch the release workflow back to
    `pnpm install --frozen-lockfile` so every release builds with exactly the same packages.
-4. **To do:** add a screenshot as `assets/screenshot.jpg`; `plugin.json` already points the store image there.
+4. (Done) `assets/screenshot.jpg` is the store image (`plugin.json` points there) and the first README picture; the
+   feature GIFs and the DeckyHub icon (`icon.png`) are in `assets/` too.
 5. (Done, 20i) Releases are made by publishing a release on GitHub (the workflow runs on `release: published`,
    builds the ZIP and attaches it). Test builds: tag `v<version>-test.N`, marked as a pre-release.
 

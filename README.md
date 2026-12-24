@@ -1,20 +1,57 @@
 # Mighty Mouse (Decky plugin)
 
+![Steam's home screen with Mighty Mouse: a row arrow, a media dock and a dock in the bottom bar](assets/screenshot.jpg)
+
 Use Steam's Big Picture / gaming-mode interface with **only a mouse**. Built for accessibility or general user comfort 
 (limited hand use from disability or from holding a pet or child, sitting reclined at a desk, or using a mouse on the TV before starting a cursor only game). Made for SteamOS and
 Bazzite, tested on a Lenovo Legion Go and Steam Deck.
 
 ## Features
 
-| Feature | What it does |
-|---|---|
-| **Row arrows** | Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. Optionally every row on screen shows its arrows all the time; keyboard or controller navigation hides them until the mouse moves. |
-| **Middle-mouse drag** | Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still highlights a tile as normal. |
-| **Clock button** | The top-bar clock opens the Quick Access Menu (at the tab you last used). |
-| **Docks** | Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys, switching audio output, Steam's screen reader and magnifier (Game Mode), shortcuts to parts of Steam, and your own key presses. It starts with a Main Dock (Home, Library, Quick Access, Keyboard); every dock, that one included, can be changed or removed. New docks start from a template (Default Dock, Media Control, Audio Settings, Steam Menu, QAM, Accessibility) in the corner you choose, or as a copy of another dock. Each dock can be a row or a column, any size and spacing, always visible or rolled out from a hover spot (optionally a visible tab you hover or click), with its own look (button tint and opacity, backdrop, outline) and name. Steam's own bottom-bar buttons always stay clickable: a dock button over one of them fades out of the way. |
-| **Click-to-keyboard** | Clicking a text field with the mouse opens Steam's on-screen keyboard (also in Steam's built-in web browser). |
-| **Mouse chords** | Hold *Left + Right + Wheel click*, or *Back + Forward side buttons*, to open the Steam menu / Quick Access / press Escape / press chosen keys. Works in games. |
-| **Accessibility-page shortcut** | A button on Steam's Accessibility settings page that opens this plugin's panel. |
+### Row arrows
+Hover a game row (or any sideways-scrolling row) and ‹ › arrows appear at its ends. Optionally every row on screen
+shows its arrows all the time; keyboard or controller navigation hides them until the mouse moves.
+
+![Clicking the arrows at the ends of game rows](assets/arrows.gif)
+
+### Middle-mouse drag
+Hold the middle button and drag to slide a row like a finger; it coasts on release. A plain middle click still
+highlights a tile as normal.
+
+![Dragging a row of games with the middle mouse button](assets/drag-rows.gif)
+
+### Docks
+Up to four docks of on-screen buttons: scroll left/right, Quick Access, on-screen keyboard, media and volume keys,
+switching audio output, Steam's screen reader and magnifier (Game Mode), shortcuts to parts of Steam, and your own
+key presses.
+
+![A media dock, and a volume dock rolling out from the corner](assets/docks.gif)
+
+- **Ready to use:** it starts with a Main Dock (Home, Library, Quick Access, Keyboard). Every dock, that one included,
+  can be changed or removed.
+- **Templates:** Default Dock, Media Control, Audio Settings, Steam Menu, QAM and Accessibility, in the corner you
+  choose, or a copy of another dock.
+- **Your layout:** a row or a column, any size and spacing, always visible or rolled out from a hover spot (optionally
+  a visible tab you hover or click).
+- **Your look:** button tint and opacity, backdrop, outline and name for each dock.
+- **Out of the way:** Steam's own bottom-bar buttons always stay clickable; a dock button over one of them fades out.
+
+### Click-to-keyboard
+Clicking a text field with the mouse opens Steam's on-screen keyboard (also in Steam's built-in web browser).
+
+![Clicking the search box opens the on-screen keyboard](assets/auto-keyboard.gif)
+
+### Clock button
+The top-bar clock opens the Quick Access Menu (at the tab you last used).
+
+![Clicking the clock opens the Quick Access Menu](assets/clock-shortcut.gif)
+
+### Mouse chords
+Hold *Left + Right + Wheel click*, or *Back + Forward side buttons*, to open the Steam menu / Quick Access / press
+Escape / press chosen keys. Works in games.
+
+### Accessibility-page shortcut
+A button on Steam's Accessibility settings page that opens this plugin's panel.
 
 Every feature can be switched off in the plugin's panel (Quick Access menu > plugins > Mighty Mouse), each
 section with the switch beside its title. Help > **Reset All Settings to Default** puts everything back as on a
