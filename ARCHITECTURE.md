@@ -420,8 +420,8 @@ the choices are listed under the button, which becomes Cancel. The Add buttons s
 (`WithPlus`). Corner lists are Top Left, Top Right, Bottom Left, Bottom Right (`CORNERS`, used by Location and the
 Dock Corner dropdown).
 
-**Reset All Settings to Default (Help, 20j).** Asks in Steam's own dialog (`showModal` + `ConfirmModal`: "Are you
-sure? This will delete all user customizations and settings", Yes / Cancel; without that dialog the button asks
+**Reset All Settings to Default (Help, 20j; dialog texts 23e: `RESET_QUESTION`, "Yes, Reset All" / "Cancel").** Asks in Steam's own dialog (`showModal` + `ConfirmModal`: "Are you
+sure? This will delete all user customizations and settings in the Mighty Mouse plugin", Yes / Cancel; without that dialog the button asks
 for a second click). Yes: backend `reset_settings` writes a fresh install's settings; the panel forgets its open
 groups and advanced views.
 
