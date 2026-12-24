@@ -20,10 +20,15 @@ const { chromium } = require("playwright");
     for (const n of ["Main Dock", "Side Dock", "Third Dock"]) { await click(n); console.log(`${n} open:`, JSON.stringify(await all(D))); }
     await click("Third Dock"); console.log("shut again, back to normal:", JSON.stringify(await all(D)) === JSON.stringify(shut));
     await click("Main Dock"); const G = ["Dock Appearance", "Custom Buttons", "Remove This Dock"]; const g0 = await all(G); console.log("groups in Main Dock, all shut:", JSON.stringify(g0));
-    for (const n of ["Dock Location", "Dock Appearance", "Custom Buttons"]) { await click(n); console.log(`${n} open:`, JSON.stringify(await all(G))); }
-    await click("Dock Appearance"); await click("Advanced Appearance Settings"); console.log("Dock Appearance with the advanced settings:", JSON.stringify(await all(G)));
+    // 23d: closing lines showing now, how far the line is above the next bar, and whether the last row still has a line of its own
+    const lines = () => p.evaluate(() => { const l = Array.from(document.querySelectorAll("#content [data-ma-groupline]")); if (!l.length) return "closing lines: 0"; const r = l[0].getBoundingClientRect(); const next = Math.min(...Array.from(document.querySelectorAll("#content button")).map((x) => x.getBoundingClientRect().top).filter((y) => y > r.bottom));
+      const c = document.getElementById("content"); const root = c[Object.keys(c).find((k) => k.startsWith("__reactContainer"))].stateNode.current; let last = null; const box = l[0].parentElement; const walk = (f, inside) => { for (; f; f = f.sibling) { const now = inside || f.stateNode === box; if (inside && f.memoizedProps && typeof f.memoizedProps === "object" && typeof f.type !== "string" && "bottomSeparator" in f.memoizedProps) last = String(f.memoizedProps.bottomSeparator); walk(f.child, now); } }; walk(root.child, false);
+      return `closing lines: ${l.length}, ${r.width > 60 && r.height === 1 ? "drawn" : "NOT DRAWN"}, ${Math.round((next - r.bottom) * 10) / 10} px above the next bar, last row's own line: ${last}`; });
+    console.log("all shut:", await lines());
+    for (const n of ["Dock Location", "Dock Appearance", "Custom Buttons"]) { await click(n); console.log(`${n} open:`, JSON.stringify(await all(G)), "|", await lines()); }
+    await click("Dock Appearance"); await click("Advanced Appearance Settings"); console.log("Dock Appearance with the advanced settings:", JSON.stringify(await all(G)), "|", await lines());
     const steps = await p.evaluate(async () => { const f = (t) => Array.from(document.querySelectorAll("#content button")).find((x) => x.textContent.replace("▸", "").trim() === t); const c = f("Custom Buttons"), y = []; f("Dock Appearance").click(); const t0 = performance.now(); while (performance.now() - t0 < 900) { await new Promise((r) => requestAnimationFrame(r)); y.push(c.getBoundingClientRect().top); } return y; });
-    console.log("closing it: the next bar only moves up:", steps.every((y, i) => !i || y <= steps[i - 1] + 0.6)); console.log("shut again, back to normal:", JSON.stringify(await all(G)) === JSON.stringify(g0));
+    console.log("closing it: the next bar only moves up:", steps.every((y, i) => !i || y <= steps[i - 1] + 0.6)); console.log("shut again, back to normal:", JSON.stringify(await all(G)) === JSON.stringify(g0), "|", await lines());
     if (!pad) { await click("Dock Appearance"); await p.addStyleTag({ content: "#content{background:#0e141b;color:#fff}" }); await (await p.$("#content")).screenshot({ path: "/tmp/t77.png" }); }
     await p.close();
   }
