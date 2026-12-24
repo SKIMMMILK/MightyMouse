@@ -883,7 +883,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23-x3";
+const BUILD = "2026-12-23-x4";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -5167,7 +5167,22 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // draws itself, instead of Steam's PanelSection title). Off: only the title, switch and description stay; the
 // bar and everything inside are not shown, and every setting inside keeps its value for when it is back on.
 // A section with nothing inside but its switch has no bar.
+// roomAfter: while the group is open, a clear space (OPEN_ROOM) before whatever follows it, like the one after an
+// open main section. Nested groups always have it.
+const OPEN_ROOM = 31; // px, from an open group's last row (or closing line) to the next bar or button
+// The lowest / highest thing really drawn in `el` (its buttons and innermost parts), leaving out padding.
+function drawnEdge(el: Element, side: "top" | "bottom"): number | null {
+  let edge: number | null = null;
+  for (const e of [el, ...Array.from(el.querySelectorAll("*"))]) {
+    if ((e.tagName !== "BUTTON" && e.children.length) || e.hasAttribute("data-ma-room")) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (edge === null || (side === "top" ? r.top < edge : r.bottom > edge)) edge = r[side];
+  }
+  return edge;
+}
 const Collapsible: FC<{
+  roomAfter?: boolean;
   master?: { on: boolean; set: (on: boolean) => void };
   title: string;
   id?: string;
@@ -5178,7 +5193,7 @@ const Collapsible: FC<{
   endLine?: boolean;
   onHover?: (on: boolean) => void;
   children?: ReactNode;
-}> = ({ title, id, header, master, description, closes, nested, endLine, onHover, children }) => {
+}> = ({ title, id, header, master, description, closes, nested, endLine, roomAfter, onHover, children }) => {
   const key = id ?? title;
   const parents = useContext(GroupPathCtx);
   groupParents.set(key, parents);
@@ -5305,6 +5320,47 @@ const Collapsible: FC<{
       if (t2) w?.clearTimeout(t2);
     };
   }, [header, open, mounted, barShown]);
+  // Docks and the groups inside them (roomAfter, nested): what already lies between the open group's end and the next
+  // thing is measured, and the rest up to OPEN_ROOM added. Measured so that it is also right while the group slides.
+  const bodyRef = useRef<HTMLDivElement>(null); // the sliding box around the group's rows
+  const lineRef = useRef<HTMLDivElement>(null); // the closing line (endLine)
+  const spaced = !header && (!!nested || !!roomAfter);
+  useLayoutEffect(() => {
+    const room = roomRef.current;
+    if (!spaced || !room) return undefined;
+    if (!open || !mounted) {
+      room.style.height = "0px";
+      return undefined;
+    }
+    const measure = () => {
+      try {
+        let at: Element | null = room;
+        for (let i = 0; at && !at.nextElementSibling && i < 3; i++) at = at.parentElement;
+        const next = at?.nextElementSibling;
+        const top = next && drawnEdge(next, "top");
+        if (top === null || top === undefined) return;
+        let from = lineRef.current?.getBoundingClientRect().bottom;
+        const box = bodyRef.current;
+        const rows = box?.firstElementChild?.firstElementChild ?? null; // laid out in full even while the box slides
+        if (from === undefined) {
+          if (!box || !rows) return;
+          let last = rows.lastElementChild;
+          while (last && last.getBoundingClientRect().height < 1) last = last.previousElementSibling;
+          const end = last && drawnEdge(last, "bottom");
+          if (end === null) return;
+          from = box.getBoundingClientRect().bottom - (rows.getBoundingClientRect().bottom - end);
+        }
+        const already = top - from - room.getBoundingClientRect().height;
+        room.style.height = `${Math.max(0, OPEN_ROOM - already)}px`; // eases, like the group
+      } catch {
+        /* spacing is cosmetic */
+      }
+    };
+    measure();
+    const w = room.ownerDocument.defaultView;
+    const timers = [120, 400].map((ms) => w?.setTimeout(measure, ms));
+    return () => timers.forEach((t) => w?.clearTimeout(t));
+  });
   const headerRow = header ? (
     <>
       {master && (
@@ -5396,6 +5452,7 @@ const Collapsible: FC<{
       )}
       {mounted && barShown && (
         <div
+          ref={bodyRef}
           style={{
             display: "grid",
             gridTemplateRows: shown ? "1fr" : "0fr",
@@ -5437,6 +5494,7 @@ const Collapsible: FC<{
       )}
       {endLine && (!header || (mounted && barShown)) && (
         <div
+          ref={lineRef}
           style={{
             height: 1,
             background: "rgba(255,255,255,0.1)",
@@ -5447,7 +5505,7 @@ const Collapsible: FC<{
         />
       )}
       {header && <div ref={endRef} />}
-      {header && <div ref={roomRef} data-ma-room="" style={{ height: 0, transition: "height .3s ease" }} />}
+      {(header || spaced) && <div ref={roomRef} data-ma-room="" style={{ height: 0, transition: "height .3s ease" }} />}
     </>
   );
 };
@@ -6310,6 +6368,7 @@ const Content: FC = () => {
             id={`dock-${d.id}`}
             closes={s.docks.filter((o) => o.id !== d.id).map((o) => `dock-${o.id}`)} // one dock open at a time
             endLine
+            roomAfter
             onHover={(on) => breatheDockSoon(on ? `dock:${d.id}` : null)}
           >
             <DockSettings index={i} />

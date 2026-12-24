@@ -446,7 +446,8 @@ row lines, which it drew after some last rows and not others, giving doubled or 
 
 **Section descriptions (`Collapsible` `description`).** Each top-level section shows one sentence in small grey
 text between Steam's section title and its bar, open or shut. While a main section is expanded the space before the next title is about 2.4 times as big (`data-ma-room`, 23a/23b); shut or switched
-off it is the normal one. The spacing code (`tighten`) measures from the
+off it is the normal one. An open dock, and an open group inside a dock (every `nested` group, or `roomAfter`), is followed by the same clear
+space, 31 px (`OPEN_ROOM`, 23c), topped up from what its own rows leave. The spacing code (`tighten`) measures from the
 description's text (not its box), so the gap after a shut section's line still equals the gap above its bar.
 
 **Settings panel: groups, closers, breathing, peeking.** Every group starts closed and remembers being open for the
