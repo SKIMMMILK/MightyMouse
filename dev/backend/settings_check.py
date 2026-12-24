@@ -59,4 +59,12 @@ async def reset_check():
     p = await start({**fresh, "arrows": False, "docks": pre20j})
     return await p.reset_settings()
 check("20j: Reset All Settings gives a fresh install's settings", asyncio.run(reset_check()), fresh)
+# 23f: Decky's update uninstalls the old version first, so _uninstall must keep the settings
+import tempfile
+tmp = tempfile.mkdtemp(); saved_dirs = {}
+for key in ("SETTINGS", "RUNTIME", "LOG"):
+    n = f"DECKY_PLUGIN_{key}_DIR"; saved_dirs[n] = getattr(main.decky, n, None); q = os.path.join(tmp, key); os.makedirs(q); open(os.path.join(q, "settings.json"), "w").write("{}"); setattr(main.decky, n, q)
+asyncio.run(main.Plugin()._uninstall())
+check("23f: uninstall / update keeps the settings, removes logs and runtime data", [os.path.exists(os.path.join(tmp, k, "settings.json")) for k in ("SETTINGS", "RUNTIME", "LOG")], [True, False, False])
+for n, v in saved_dirs.items(): setattr(main.decky, n, v)
 print("ALL PASSED" if not fails else f"{fails} FAILED"); sys.exit(1 if fails else 0)

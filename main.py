@@ -83,7 +83,7 @@ def _build_keymap():
 KEYMAP = _build_keymap()
 
 # Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-23e"
+BUILD = "2026-12-23f"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
 # a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
@@ -371,9 +371,11 @@ class Plugin:
         decky.logger.info("Mighty Mouse unloaded")
 
     async def _uninstall(self):
-        # Leave nothing behind: remove this plugin's settings, runtime data and logs
-        """Runs when the plugin is uninstalled: removes the settings, runtime and log folders so nothing is left behind. The plugin never edits Steam or system config, so there is nothing else to undo."""
-        for name in ("DECKY_PLUGIN_SETTINGS_DIR", "DECKY_PLUGIN_RUNTIME_DIR", "DECKY_PLUGIN_LOG_DIR"):
+        """Runs when the plugin is uninstalled, and also on every update: Decky (and so DeckyHub) updates a plugin by
+        uninstalling the old version first, with nothing to tell the two apart. So the settings stay (removing them
+        here would wipe everyone's docks with each update) and only runtime data and logs go. The plugin never edits
+        Steam or system config, so there is nothing else to undo."""
+        for name in ("DECKY_PLUGIN_RUNTIME_DIR", "DECKY_PLUGIN_LOG_DIR"):
             d = getattr(decky, name, None)
             if d:
                 shutil.rmtree(d, ignore_errors=True)

@@ -19,7 +19,7 @@ decky-plugin-template README.
 3. Publish a release on GitHub with a new tag `v` + version (`v1.0.1`), text from `RELEASE_NOTES.md`. The
    GitHub Action builds the ZIP and attaches it. Use `v1.1.0-rc.1` style tags, marked pre-release, for tests.
 4. Install that ZIP on a real device through Decky's Developer settings; test updating from the
-   previous version and uninstalling (nothing should be left in ~/homebrew/settings, logs, data).
+   previous version and uninstalling (docks and settings must survive both; only logs and runtime data go).
 5. Check the Quick Access panel works with a controller alone.
 6. First-launch defaults: before the first public release (and after any change to the defaults),
    start once with no saved settings and check every setting matches the intended defaults.
