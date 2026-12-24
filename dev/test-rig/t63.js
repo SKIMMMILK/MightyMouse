@@ -31,7 +31,6 @@ const { chromium } = require("playwright"); const fs = require("fs");
   await p.evaluate(() => document.querySelector('#content .dlg[aria-label="Show Dock"]').click()); await p.waitForTimeout(450);
   await p.evaluate(() => window.__openBar("Dock 1")); await p.waitForTimeout(450);
   await click("Custom Buttons"); await p.waitForTimeout(800);
-  console.log("room after the last row of the open inner groups:", await p.evaluate(() => Array.from(document.querySelectorAll("#content div")).filter((x) => x.style.paddingBottom === "12px").length), "group(s) with 12 px");
   // the inner group's own bottom Collapse button, scrolled far down
   const closer = await p.evaluate(() => { const b2 = Array.from(document.querySelectorAll("#content button")).filter((x) => /^Collapse this Custom Buttons List|^Collapse Custom Buttons/.test(x.textContent.trim())); return b2.length ? b2[0].textContent.trim() : null; });
   if (closer) {

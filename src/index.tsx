@@ -874,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23c";
+const BUILD = "2026-12-23d";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -5113,7 +5113,7 @@ function withoutLastLine(node: ReactNode): ReactNode {
   return items;
 }
 // nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer bar
-// with no dividers between them.
+// with no dividers between them while shut; open, a line closes it off.
 // endLine: the group draws its own divider: under the bar while shut, and below everything in it while
 // open, sliding down as it opens (see "dividers, by position" above).
 // onHover: called while the pointer (or controller focus) is on the bar.
@@ -5126,15 +5126,15 @@ function withoutLastLine(node: ReactNode): ReactNode {
 // A section with nothing inside but its switch has no bar.
 // roomAfter: while the group is open, a clear space (OPEN_ROOM) before whatever follows it, like the one after an
 // open main section. Nested groups always have it.
-const OPEN_ROOM = 31; // px, from an open group's last row (or closing line) to the next bar or button
-// The lowest / highest thing really drawn in `el` (its buttons and innermost parts), leaving out padding.
-function drawnEdge(el: Element, side: "top" | "bottom"): number | null {
+const OPEN_ROOM = 31; // px, from an open group's closing line to the next bar or button
+// The top of the highest thing really drawn in `el` (its buttons and innermost parts), leaving out padding.
+function drawnTop(el: Element): number | null {
   let edge: number | null = null;
   for (const e of [el, ...Array.from(el.querySelectorAll("*"))]) {
     if ((e.tagName !== "BUTTON" && e.children.length) || e.hasAttribute("data-ma-room")) continue;
     const r = e.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
-    if (edge === null || (side === "top" ? r.top < edge : r.bottom > edge)) edge = r[side];
+    if (edge === null || r.top < edge) edge = r.top;
   }
   return edge;
 }
@@ -5294,19 +5294,11 @@ const Collapsible: FC<{
         let at: Element | null = room;
         for (let i = 0; at && !at.nextElementSibling && i < 3; i++) at = at.parentElement;
         const next = at?.nextElementSibling;
-        const top = next && drawnEdge(next, "top");
+        const top = next && drawnTop(next);
         if (top === null || top === undefined) return;
-        let from = lineRef.current?.getBoundingClientRect().bottom;
-        const box = bodyRef.current;
-        const rows = box?.firstElementChild?.firstElementChild ?? null; // laid out in full even while the box slides
-        if (from === undefined) {
-          if (!box || !rows) return;
-          let last = rows.lastElementChild;
-          while (last && last.getBoundingClientRect().height < 1) last = last.previousElementSibling;
-          const end = last && drawnEdge(last, "bottom");
-          if (end === null) return;
-          from = box.getBoundingClientRect().bottom - (rows.getBoundingClientRect().bottom - end);
-        }
+        // the closing line: a dock's lies under its sliding box; a nested group's is the last thing inside it
+        const from = (nested ? bodyRef : lineRef).current?.getBoundingClientRect().bottom;
+        if (from === undefined) return;
         const already = top - from - room.getBoundingClientRect().height;
         room.style.height = `${Math.max(0, OPEN_ROOM - already)}px`; // eases, like the group
       } catch {
@@ -5437,8 +5429,12 @@ const Collapsible: FC<{
                 // (Steam drew one there on some devices and not on others)
                 <div style={{ paddingLeft: 8 }}>{endLine ? withoutLastLine(children) : children}</div>
               ) : nested ? (
-                // a little room after an open inner group's last row, so the next group's bar reads as a new group
-                <div style={{ paddingBottom: 12 }}>{withoutLastLine(children)}</div>
+                // closed off by a line while open (23d), so the next group's bar reads as a new group; it slides
+                // and fades with the group. The last row's own line goes, so there is always exactly one
+                <div>
+                  {withoutLastLine(children)}
+                  <div data-ma-groupline="" style={{ height: 1, background: "rgba(255,255,255,0.1)", marginTop: 6 }} />
+                </div>
               ) : (
                 withoutLastLine(children)
               )}
