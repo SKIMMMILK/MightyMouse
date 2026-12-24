@@ -46,7 +46,9 @@ Store audits list "Runs as root" for this plugin. This is why:
 - **Steam's web-browser watcher**: connects to Steam's own local debugging port (`127.0.0.1:8080`) to
   notice clicks on text fields. It reports *that* a click happened, never page content.
 - **No network access** beyond that local port, no Steam or system config is edited.
-- **Uninstalling** removes the plugin's settings, runtime and log folders; nothing else is left behind.
+- **Uninstalling** removes the plugin's runtime data and logs. Your settings stay, so they survive updates (Decky
+  updates a plugin by uninstalling the old version first) and are there if you install it again. To clear them, use
+  Reset All Settings to Default, or delete `~/homebrew/settings/mighty-mouse`.
 
 ## Troubleshooting
 

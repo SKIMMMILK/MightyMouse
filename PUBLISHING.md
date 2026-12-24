@@ -28,9 +28,11 @@ decky-plugin-template README.
    `sudo mv ~/homebrew/settings/mighty-mouse/settings-backup.json ~/homebrew/settings/mighty-mouse/settings.json && sudo systemctl restart plugin_loader`
 
 ## Listing
-- DeckyHub: open an issue/PR in github.com/mazillka/deckyhub-registry or use the registry editor at
-  deckyhub.com/contribute/editor.html: repo `SKIMMMILK/MightyMouse`, plugin name
-  `Mighty Mouse`, category Accessibility/Utility, asset filter `Mighty-Mouse-*.zip`.
+- DeckyHub (its PLUGIN_AUTHORS.md, read 2026-12-23): open an issue in github.com/mazillka/deckyhub-registry with the
+  repository link, or a pull request against its `develop` branch. It needs one plugin ZIP per release, a tag equal to
+  `version` in package.json, and `repository` in the packed package.json (all true here). It shows up to four pictures
+  from the README (PNG, JPEG, GIF or WebP) and marks AI-assisted and "runs as root" plugins by itself. New releases
+  are picked up within about an hour. Optional: a square PNG icon, at most 256 x 256 px and 64 KiB.
 - When listing on DeckyHub, mark the plugin as AI-assisted (see "Credits and how this was made" in the README).
 - Not for the official Decky store: its submission checklist requires "Generative AI was NOT used to write
   a majority of the code", which is not true of this plugin. Getting there would need a largely
