@@ -122,6 +122,7 @@ Older tests are named by number only; the label in brackets is the build round t
 | t75 | [23a] bigger space (over double) after an expanded main section only (shut, replaced, switched off: normal); Rollout Advanced Settings' button gives way to its options, Hide All shuts both; [23b] no line between Dock Rolls Out or Always On and Rollout Advanced Settings |
 | t76 | [23b] docks follow the window's size: every corner's hover spot, tab and roll-out right after the window grows or shrinks |
 | t77 | [23c] an open dock or group inside a dock is followed by 31 px of clear space, shut ones by the normal spacing; nothing jumps while closing; [23d] exactly one line closes off an open group inside a dock, none a shut one |
+| t78 | [1.0.1, issue 16, checks itself] docks over row arrows: arrows keep their full height (always-visible and roll-out docks, during the animation, over a row's middle), the dock is on top and gets the click, Steam's own panels still trim arrows |
 
 (Tests for behaviour that was later changed on purpose were removed rather than kept failing, or updated: t45,
 t52 and t53 open "Advanced Appearance Settings" since 19a; t45 finds the Top/Bottom slider by its range since 19c; since 19e there is no "Dock Appearance, Location and Customization" group to open.)

@@ -217,6 +217,10 @@ before the next redraw); otherwise the 100 ms check does it. When the keyboard g
 ends the wait. The log says `keyboard flag followed` or `polled`.
 *Hiding on the game-loading screen was tried and removed*: detecting the black throbber screen was costly and fragile.
 
+**Docks over row arrows (1.0.1).** Arrows are trimmed where something of Steam's covers their row (`visibleBand`), and
+dropped when the row is hidden (`isShown`). Both look through this plugin's own overlay (`steamElementAt`), so a dock
+over a row never changes its arrows; docks are drawn above them and get the click (t78).
+
 **Dock under Steam's left menu (`Dock`, `followMenu`).** A real log showed the left-hand Steam menu takes mouse input
 over its area without any event reaching the main window, so the top-layer, inert and own-hit-testing defences cannot
 help there. The working fallback: while Steam's menu store says the left menu is open (`openSideMenu`), a

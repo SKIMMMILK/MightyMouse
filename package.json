@@ -1,6 +1,6 @@
 {
   "name": "mighty-mouse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Use Steam's Big Picture / gaming mode with only a mouse (accessibility)",
   "type": "module",
   "scripts": {

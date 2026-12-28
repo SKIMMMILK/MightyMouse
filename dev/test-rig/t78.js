@@ -1,0 +1,36 @@
+// 1.0.1 (issue 16): docks over row arrows. An arrow keeps its full height under a dock (rolled out or always
+// visible), the dock is drawn on top and gets the click where both are, and Steam's own panels still trim arrows.
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch(); const errs = []; let bad = 0;
+  const check = (n, ok, info = "") => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"} ${n}${ok ? "" : " | " + JSON.stringify(info)}`); };
+  const btns = ["home", "library", "store", "media", "downloads"].map((a) => ({ id: a, label: "", keys: [], action: a }));
+  const open = async (dock, extra = {}) => { const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); p.on("pageerror", (e) => errs.push(String(e.stack)));
+    await p.addInitScript(([d, x]) => { window.__settings = { navAll: true, arrows: true, docksAll: true, docks: d, ...x }; }, [dock ? [{ id: "d", customButtons: btns, ...dock }] : [{ id: "d", customButtons: btns, dockEnabled: false }], extra]);
+    await p.goto("file://" + __dirname + "/page6.html"); await p.evaluate(() => window.__mount()); await p.waitForTimeout(700);
+    await p.evaluate(() => document.querySelectorAll(".row").forEach((r) => (r.scrollLeft = 900))); return p; };
+  const arrows = (p) => p.evaluate(() => Array.from(document.querySelectorAll(".ma-ra")).filter((a) => a.style.opacity === "1").map((a) => { const r = a.getBoundingClientRect(); return [a.className.includes("-l") ? "l" : "r", Math.round(r.top), Math.round(r.height)]; }).sort((x, y) => x[1] - y[1] || (x[0] < y[0] ? -1 : 1)));
+  const at = (p) => p.evaluate(() => { const d = document.querySelector('[data-ma-dock="0"]'); const r = d?.getBoundingClientRect(); return r && d.style.visibility !== "hidden" ? [r.left, r.top, r.right, r.bottom] : null; });
+  const hoverRow = async (p) => { await p.mouse.move(600, 560); await p.mouse.move(640, 580, { steps: 4 }); await p.waitForTimeout(900); };
+  let p = await open(null); await hoverRow(p); const plain = await arrows(p); check("without a dock: both arrows", plain.length === 2, plain); const [top, h] = [plain[0][1], plain[0][2]]; console.log(`  (row arrows from ${top}, ${h} px high)`); await p.close();
+  p = await open(null, { arrowsAll: true }); await p.waitForTimeout(900); const plainAll = await arrows(p); check("always-visible arrows without a dock", plainAll.length >= 2, plainAll); await p.close();
+  for (const side of ["Left", "Right"]) for (const o of [{ dockVertical: true, dockBackdrop: true }, { dockVertical: true }, { dockScale: 180, dockBackdrop: true, buttonOpacity: 100 }, { dockVertical: true, dockGap: 0, buttonOpacity: 60 }]) for (const from of o.dockScale ? ["top", "middle", "bottom"] : ["middle"]) {
+    const name = `${side} ${JSON.stringify(o)} at the row's ${from}`; const y = from === "top" ? top - 60 : from === "middle" ? top + 90 : top + h - 60;
+    p = await open({ ...o, dockAnchor: "top" + side, dockX: 0, dockY: y }); await hoverRow(p); const a = await arrows(p); check(`always visible, ${name}: arrows whole`, JSON.stringify(a) === JSON.stringify(plain), a);
+    const d = await at(p); const k = await p.evaluate(([x, y0, y1]) => { let dockHits = 0, arrowOnTop = 0; for (const b of document.querySelectorAll('[data-ma-dock="0"]>button')) { const r = b.getBoundingClientRect(); const cy = r.top + r.height / 2; const cx = r.left + r.width / 2; if (cy < y0 || cy > y1) continue; const e = document.elementFromPoint(cx, cy); if (e && b.contains(e)) dockHits++; else if (e && e.closest(".ma-ra")) arrowOnTop++; } return [dockHits, arrowOnTop]; }, [0, 0, 800]); check(`  dock on top of the arrow`, k[0] > 0 && k[1] === 0, k); await p.close();
+    p = await open({ ...o, dockAnchor: "top" + side, dockX: 0, dockY: y }, { arrowsAll: true }); await p.waitForTimeout(900); const all = await arrows(p); check(`  and with arrows always visible`, JSON.stringify(all) === JSON.stringify(plainAll), all); await p.close();
+  }
+  // rolled out over the arrow, watched through the whole animation
+  for (const [side, dir, y, all] of [["Left", "down", top - 50, false], ["Right", "down", top - 50, true], ["Right", "up", top + 200, false], ["Left", "down", top - 50, true]]) for (const wide of [false, true]) {
+    p = await open({ dockMode: "hover", rollDir: dir, dockAnchor: "top" + side, dockX: 0, dockY: y, zoneW: 60, zoneH: 40, dockVertical: true, dockBackdrop: true, dockScale: wide ? 250 : 100 }, { arrowsAll: all }); await hoverRow(p); const want = await arrows(p);
+    await p.evaluate(() => { window.__h = []; const f = () => { document.querySelectorAll(".ma-ra").forEach((a) => { if (a.style.opacity === "1") window.__h.push(Math.round(a.getBoundingClientRect().height)); }); requestAnimationFrame(f); }; f(); });
+    const zx = side === "Left" ? 30 : 1250; await p.mouse.move(zx, y + 20, { steps: 6 }); await p.waitForTimeout(500); const d = await at(p); const dy = d ? (d[1] + d[3]) / 2 : 0; if (d) await p.mouse.move(zx - 0, dy, { steps: 8 }); await p.waitForTimeout(900);
+    const now = await arrows(p); const hs = await p.evaluate(() => [...new Set(window.__h)]); check(`rolling out ${wide ? "a wide dock " : ""}${side} ${dir}${all ? ", arrows always visible" : ""}: dock out, arrows never another height`, !!d && hs.every((x) => want.some((w) => Math.abs(w[2] - x) <= 1)), [d, hs, want]);
+    const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e?.closest('[data-ma-dock]'); }, [zx, dy]); check("  the dock is what the mouse is on", hit); const n0 = await p.evaluate(() => Array.from(document.querySelectorAll(".row")).map((r) => r.scrollLeft).join()); if (d) await p.evaluate(() => (window.__nav = [])); await p.mouse.click(zx, d ? d[1] + 24 : 0); await p.waitForTimeout(400); const r = await p.evaluate(() => [(window.__nav || []).length, Array.from(document.querySelectorAll(".row")).map((r) => r.scrollLeft).join()]); check("  a click presses the dock's button and does not scroll the row", r[0] > 0 && r[1] === n0, [r, n0]); await p.close();
+  }
+  // a dock over the middle of a row: its arrows stay
+  for (const x of [{}, { arrowsAll: true }]) { p = await open({ dockAnchor: "topLeft", dockX: 450, dockY: top + 100, dockScale: 200, dockBackdrop: true }, x); if (!x.arrowsAll) { await p.mouse.move(600, top + 20); await p.mouse.move(640, top + 30, { steps: 4 }); } await p.waitForTimeout(2500); const a = await arrows(p); check(`a dock over the middle of the row${x.arrowsAll ? ", arrows always visible" : ""}: both arrows stay`, JSON.stringify(a) === JSON.stringify(x.arrowsAll ? plainAll : plain), a); await p.close(); }
+  // Steam's own panels still trim the arrows
+  p = await open(null); await p.evaluate(([t]) => { const c = document.createElement("div"); c.style.cssText = `position:fixed;left:0;top:${t}px;width:1280px;height:100px;background:#000;z-index:5`; document.body.appendChild(c); }, [top - 20]); await hoverRow(p); const cut = await arrows(p); check("something of Steam's over the row still trims the arrow", cut.length === 2 && cut.every((a) => a[1] >= top + 72 && a[2] < h - 60), cut); await p.close();
+  console.log(bad ? `${bad} FAILED` : "all passed"); console.log("errors:", errs.length ? errs : "none"); await b.close();
+})();

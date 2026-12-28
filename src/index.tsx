@@ -874,7 +874,7 @@ const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
 // Steam's internal id of the Quick Access side menu.
 // Build label, written to the log at start-up and shown under Help, so a log always says which
 // version produced it. Change it (with BUILD in main.py) for every release.
-const BUILD = "2026-12-23f";
+const BUILD = "2026-12-28a";
 
 const QAM_SIDE_MENU = 2; // SideMenu.QuickAccess
 // "Distance to Side Edge" at which a left-corner dock clears Steam's open left-hand menu (measured on a
@@ -1741,7 +1741,7 @@ function isShown(doc: Document, el: HTMLElement): boolean {
   if (r.width === 0 || r.height === 0 || r.bottom <= 0 || r.top >= win.innerHeight) return false;
   const cx = Math.min(Math.max(r.left + r.width / 2, 0), win.innerWidth - 1);
   const cy = Math.min(Math.max(r.top + r.height / 2, 0), win.innerHeight - 1);
-  const hit = doc.elementFromPoint(cx, cy);
+  const hit = steamElementAt(doc, cx, cy); // one of our docks over the row does not hide it
   return !!hit && related(el, hit);
 }
 
@@ -1780,7 +1780,6 @@ function scrollEl(el: HTMLElement, dir: -1 | 1) {
 function visibleBand(
   doc: Document,
   el: HTMLElement,
-  own: HTMLElement | null,
   x: number,
   y0: number,
   y1: number,
@@ -1788,11 +1787,8 @@ function visibleBand(
 ): [number, number] | null {
   const ok = (y: number) => {
     const yy = Math.min(Math.max(y, 0), H - 1);
-    for (const hit of doc.elementsFromPoint(x, yy)) {
-      if (own?.contains(hit)) continue;
-      return related(el, hit);
-    }
-    return false;
+    const hit = steamElementAt(doc, x, yy); // looks through our own arrows and docks (a dock may lie over an arrow)
+    return !!hit && related(el, hit);
   };
   let a = y0;
   while (a < y1 && !ok(a + 1)) a += 4;
@@ -1926,7 +1922,7 @@ function artBand(win: Window, row: HTMLElement): [number, number] | null {
       if (cx < 0 || cx > W || cy < 0 || cy > win.innerHeight) continue;
       const cv = (pe as HTMLElement & { checkVisibility?: (o: object) => boolean }).checkVisibility;
       if (typeof cv === "function" && !cv.call(pe, { opacityProperty: true, visibilityProperty: true })) continue;
-      const hit = doc.elementFromPoint(cx, cy);
+      const hit = steamElementAt(doc, cx, cy);
       if (!hit || !(pe.contains(hit) || hit.contains(pe))) continue; // hidden, clipped or covered
       texts.push(cx);
     }
@@ -1994,7 +1990,7 @@ function rememberedArt(row: HTMLElement, rr: DOMRect, fresh: [number, number] | 
 // and the x of each. Used for the hovered row and, with "Arrows on All Rows Always Visible", for every
 // other row on screen, so both get exactly the same arrows.
 type RowBase = { top: number; bottom: number; art: [number, number] | null };
-function arrowPlacement(doc: Document, win: Window, t: HTMLElement, sr: DOMRect, base: RowBase, own: HTMLElement | null) {
+function arrowPlacement(doc: Document, win: Window, t: HTMLElement, sr: DOMRect, base: RowBase) {
   const W = win.innerWidth;
   const H = win.innerHeight;
   // Height and position come from the box art (stable while tiles bounce and captions pop up
@@ -2021,8 +2017,8 @@ function arrowPlacement(doc: Document, win: Window, t: HTMLElement, sr: DOMRect,
   // Check what covers the row a little way *inside* the row (the very edge can be padding that
   // belongs to another element), measured from the row's own edge, not from the arrow, which may
   // sit outside the row.
-  const l = d1 > d0 ? visibleBand(doc, t, own, edgeL + gap + ARROW_W + 40, d0, d1, H) : null;
-  const r = d1 > d0 ? visibleBand(doc, t, own, edgeR - gap - ARROW_W - 40, d0, d1, H) : null;
+  const l = d1 > d0 ? visibleBand(doc, t, edgeL + gap + ARROW_W + 40, d0, d1, H) : null;
+  const r = d1 > d0 ? visibleBand(doc, t, edgeR - gap - ARROW_W - 40, d0, d1, H) : null;
   return { vw: W, l, r, lx, rx };
 }
 // Keeps an arrow where it was when the new band differs by less than 24 px (a hovered tile
@@ -2153,7 +2149,6 @@ const FadeArrow: FC<{
 // HoverArrows (below) is one long effect that follows the pointer; these two parts have their own state
 // and are made once per run of it.
 type ArrowRefs = {
-  ref: { readonly current: HTMLDivElement | null };
   tRef: { current: HTMLElement | null };
   suppressUntil: { current: number };
   lastVScroll: { current: number };
@@ -2163,7 +2158,7 @@ type ArrowRefs = {
 // "Arrows on All Rows Always Visible": update() redraws the other rows' arrows (setExtras), handOver() keeps the
 // arrows of the row the pointer leaves, state holds what is known about each row.
 function createAllRows(doc: Document, win: Window, k: ArrowRefs, setExtras: (x: { el: HTMLElement; v: View }[]) => void) {
-  const { ref, tRef, suppressUntil, lastVScroll, rowV, lastView } = k;
+  const { tRef, suppressUntil, lastVScroll, rowV, lastView } = k;
   // ---- "Arrows on All Rows Always Visible" ----
   // Every other row on screen gets the same arrows the hovered row gets (same size and position
   // rules, see arrowPlacement), kept up to date by the 300 ms timer and by scrolling. The hovered
@@ -2260,7 +2255,7 @@ function createAllRows(doc: Document, win: Window, k: ArrowRefs, setExtras: (x: 
       let v: View;
       if (scrolling && st.view && !moved && !vscroll) v = { ...st.view, lOn, rOn };
       else {
-        const g = arrowPlacement(doc, win, el, sr, st, ref.current);
+        const g = arrowPlacement(doc, win, el, sr, st);
         const fresh = moved || vscroll;
         v = {
           vw: g.vw,
@@ -2290,7 +2285,7 @@ function createAllRows(doc: Document, win: Window, k: ArrowRefs, setExtras: (x: 
   return { update: updateExtras, handOver, state: extraState };
 }
 // Keyboard or controller navigation hides the arrows until the mouse moves again.
-function createNavHider(doc: Document, ref: ArrowRefs["ref"], navHiddenRef: { current: boolean }, setNavHidden: (v: boolean) => void) {
+function createNavHider(doc: Document, ref: { readonly current: HTMLDivElement | null }, navHiddenRef: { current: boolean }, setNavHidden: (v: boolean) => void) {
   // ---- keyboard / controller navigation hides the arrows ----
   let lastPointer = Date.now();
   let lastXY = "";
@@ -2373,7 +2368,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
     let lastMeasureAt = 0;
     let lastFindAt = 0;
 
-    const allRows = createAllRows(doc, win, { ref, tRef, suppressUntil, lastVScroll, rowV, lastView }, setExtras);
+    const allRows = createAllRows(doc, win, { tRef, suppressUntil, lastVScroll, rowV, lastView }, setExtras);
     const { update: updateExtras, handOver, state: extraState } = allRows;
     const { pointerActive, pointerMoved, onKeyNav, onPadNav, onFocusNav } = createNavHider(doc, ref, navHiddenRef, setNavHidden);
     const measure = () => {
@@ -2471,7 +2466,7 @@ const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
             `rowX=${Math.round(sr.left)}..${Math.round(sr.right)} W=${W}`
         );
       }
-      const g = arrowPlacement(doc, win, t, sr, base, ref.current);
+      const g = arrowPlacement(doc, win, t, sr, base);
       const fresh = vscroll || moved || artChanged;
       commit({
         vw: g.vw,
