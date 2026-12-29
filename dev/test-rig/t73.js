@@ -1,6 +1,6 @@
-// Dock Scrolling: its arithmetic, on many random docks (src/features/scroll-math.ts by itself, no page).
+// Dock Scrolling: its arithmetic, on many random docks (src/features/experimental/scroll-math.ts by itself, no page).
 const path = require("path"); const esbuild = require("esbuild"); const Module = require("module");
-const code = esbuild.buildSync({ entryPoints: [path.join(__dirname, "../../src/features/scroll-math.ts")], bundle: true, format: "cjs", write: false }).outputFiles[0].text;
+const code = esbuild.buildSync({ entryPoints: [path.join(__dirname, "../../src/features/experimental/scroll-math.ts")], bundle: true, format: "cjs", write: false }).outputFiles[0].text;
 const m = new Module("m"); m._compile(code, "m.js"); const M = m.exports;
 let seed = 7; const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 const bad = {}; let runs = 0; const must = (n, ok, info) => { bad[n] ??= []; if (!ok) bad[n].push(info); };

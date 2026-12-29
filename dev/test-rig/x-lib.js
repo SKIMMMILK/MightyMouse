@@ -1,4 +1,4 @@
-// Shared by the tests of src/features/ (t71-t74). These check themselves: every line starts PASS or FAIL.
+// Shared by the tests of src/features/experimental/ (t71-t74). These check themselves: every line starts PASS or FAIL.
 const { chromium } = require("playwright");
 const ACTIONS = ["home", "library", "store", "media", "downloads", "chat", "settings", "power", "qam", "osk"];
 exports.dock = (o, n = 5) => ({ dockName: "Main Dock", customButtons: ACTIONS.slice(0, n).map((a) => ({ id: a, label: a === "store" ? "Store" : "", keys: [], action: a })), ...o });
