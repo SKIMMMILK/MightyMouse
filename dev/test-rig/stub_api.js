@@ -23,7 +23,7 @@ function toDocks(s) {
   if (!extras.length) out.docksAll = true; // the old master switch only counted with more than one dock
   return out;
 }
-export const callable = (n) => async (...a) => { (window.__calls = window.__calls || []).push([n, a]); if (n === "get_settings") return toDocks(window.__settings); if (n === "get_plugin_name") return "Mighty Mouse"; if (window.__ret && n in window.__ret) return window.__ret[n]; return true; };
+export const callable = (n) => async (...a) => { (window.__calls = window.__calls || []).push([n, a]); if (n === "get_settings") return toDocks(window.__settings); if (n === "get_plugin_name") return window.__pluginName || "Mighty Mouse"; if (window.__ret && n in window.__ret) return window.__ret[n]; return true; };
 export const addEventListener = (n, f) => { listeners[n] = f; return f; };
 export const removeEventListener = () => {};
 export const definePlugin = (f) => f();
