@@ -1,4 +1,4 @@
-// What index.tsx uses from this folder. See README.md here for the list of places it is connected.
+// What the rest of the plugin uses from this folder. See README.md here for the list of places it is connected.
 import { useEffect } from "react";
 import { ArrangeButtons, ARRANGE_CSS } from "./arrange-buttons";
 import { EDIT_CSS, edit, endEdit } from "./edit-mode";
@@ -8,7 +8,7 @@ import { SCROLL_CSS } from "./scroll-dock";
 
 export { FEATURES } from "./flags";
 export { setKit } from "./kit";
-export { SCROLL_DEFAULTS, MAX_SCROLL_BUTTONS, type ScrollCfg } from "./scroll-config";
+export { SCROLL_DEFAULTS, MAX_SCROLL_BUTTONS, type ScrollCfg } from "../../core/scroll-config";
 export { ScrollFrame, isScrolling, scrollBox, scrollSettings, ScrollSettingsArea } from "./scroll-dock";
 export { dockLayer, draftOf, edit, editing, onScreen, oursAt } from "./edit-mode";
 export { moveDockRow, placeLimits, placeStep } from "./move-dock";

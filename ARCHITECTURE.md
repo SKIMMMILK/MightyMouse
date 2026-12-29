@@ -10,11 +10,11 @@ Testing · Audit notes and items for discussion · Known limits
 
 ## Start here
 
-- `src/index.tsx` - frontend (TypeScript/React running inside Steam's UI). One file, split into sections marked
-  `// ---------- name ----------` (see the code map). Overlay (row arrows, docks, clock button, Accessibility-page
-  button), settings panel, on-screen-keyboard logic, middle-drag.
-- `src/features/` - bigger features in files of their own, each with an on/off flag, joined to `index.tsx` only at
-  places marked `[features]`. Start with `src/features/README.md`.
+- `src/features/experimental/` - features still being tried, each with an on/off flag, joined to the rest only at
+  places marked `[features]`. Start with its `README.md`.
+- `src/` - frontend (TypeScript/React running inside Steam's UI): overlay (row arrows, docks, clock button,
+  Accessibility-page button), settings panel, on-screen-keyboard logic, middle-drag. One folder per job, see the code
+  map. `src/index.tsx` only starts and stops it.
 - `main.py` - backend (Python, runs as root inside Decky). Settings storage, mouse-button chords, virtual keyboard,
   Steam web-browser text-field watcher, audio output switching, Game Mode check. Sections marked `# ---- name ----`.
 - `plugin.json` - Decky metadata; `"flags": ["root"]` is needed to read `/dev/input`.
@@ -29,37 +29,54 @@ Ground rules the code follows (keep them when changing things):
 3. **Log what can't be seen from outside.** Unusual situations write one short line to the plugin log (via
    `logDebug`), named so they can be searched (`dock ...`, `osk ...`, `overlay kb ...`, `no-arrows ...`).
 4. **A switched-off feature costs nothing.** Its timers and listeners are not started.
-5. **Settings defaults live in two places that must match:** `DEFAULTS` in `src/index.tsx` and in `main.py`.
+5. **Settings defaults live in two places that must match:** `DEFAULTS` in `src/core/settings.ts` and in `main.py`.
 
 ## Code map
 
-`src/index.tsx`, in file order:
+The frontend was one file of 6,500 lines until build 2026-12-28b; the split moved code without changing it. The comments
+at the top of each file say more.
 
-| Section | What is in it |
+A file only imports from its own folder or a folder below it, in this order (`dev/typecheck/layers.js` checks this):
+
+`index.tsx` > `overlay/` and `panel/` > `features/` > `ui/` > `steam/` > `core/`
+
+Features do not import each other, except that all of them may use `features/rows/`. A new feature gets its own file
+or folder in `features/`.
+
+| Where | What is in it |
 |---|---|
-| robustness | `useSafeEffect`, `Boundary` |
-| settings | `Settings` type, `DEFAULTS`, `update`, `useSettings`, the `current` store |
-| Steam UI shortcuts / icons | `SHORTCUTS` (every dock button action), `scanSteamIcons` (borrows Steam's own menu icons), fallback icons |
-| Steam's screen reader, magnifier and audio output | `toggleScreenReader`, `toggleMagnifier` (backend `magnifier_toggle`), `cycleAudio`, `audioToast` |
-| dock defaults (just before `DEFAULTS`) | `DockCfg` type, `SIDE_EDGE_DEFAULT`, `TOP_BOTTOM_DEFAULT`, `DOCK_DEFAULTS`, `MAIN_DOCK` |
-| docks | `dockCfg`, `updateDock`, `freeDockY`, `newDockPos`, `newDock`, `copyDock`, `DOCK_TEMPLATES`, `popupMenu`, `showTemplateMenu` (then `CORNERS` for "Location"), `addDock` |
-| key names | Linux key names for custom keys, `PRESETS` |
-| dropdown layout | `BelowDropdown` |
-| Steam helpers | `openQam`, `qamOpen`, `openSideMenu`, `toggleQam`, `BUILD` |
-| keeping the page where it was... | the scroll guard (stops Steam jumping the page when the Quick Access Menu opens/closes) |
-| Steam on-screen keyboard | `openOsk` ladder, `kbFlag`, `findVkm`, `useAutoOsk`, `openPluginPanel` |
-| scroller detection | `isScroller`, `looksLikePage`, `isShown`, `pickScroller`, `visibleBand`, `artBand` |
-| hover arrows | `arrowPlacement`, `FadeArrow`, `HoverArrows` (hovered row + "Arrows on All Rows") |
-| top layer and other windows | `promoteToTopLayer`, `otherSteamWindows` |
-| the dock | `CSS`, `layout`, glyphs, `Dock` (one per dock) |
-| Steam's bottom bar comes first | `steamBarRect`, `steamBarButtonAt`, `isClickable` |
-| clock button | `findClock`, `ClockButton` |
-| Steam Accessibility page shortcut | `AccessibilityShortcut`, `PluginTitle` |
-| middle-mouse drag / wheel release | `rowAt`, `useWheelRelease`, `useMiddleDrag` |
-| hiding things while Steam's on-screen keyboard is up | `keyboardInDom`, `useOverlayHidden`, `Overlay` |
-| settings panel | key listening, chord rows, custom-button rows, breathing/peek, `TickSlider`, collapsible groups and closers, `withoutLastLine` (dividers), `Collapsible` |
-| one dock's settings | `DockSettings`, then `Content` (the whole panel) |
-| plugin entry | `definePlugin`: loads settings, mounts the overlay, listens for backend events, cleans up |
+| `index.tsx` | `definePlugin`: loads settings, mounts the overlay, listens for backend events, cleans up |
+| **`core/`** | **no Steam, no interface** |
+| `settings.ts` | `Settings` and `DockCfg` types, `DEFAULTS`, `DOCK_DEFAULTS`, `MAIN_DOCK`, the `current` store, `update`, `useSettings`, `dockCfg`, `updateDock` |
+| `signals.ts`, `safe-effect.ts`, `shared-interval.ts` | `makeSignal` / `useSignal`; `useSafeEffect`; `sharedInterval`, `useWindowSize` |
+| `backend.ts`, `build.ts`, `keys.ts` | shared calls to `main.py`; `BUILD`; Linux key names, `PRESETS` |
+| **`steam/`** | **Steam's private internals: look here first when a Steam update breaks something** |
+| `internals.ts` | small helpers: `mainDocument`, `callIf`, `fiberProps`, `nav` / `go` / `qamTab`, `QAM_TABS`, `toast`, `isGameMode` |
+| `quick-access.ts`, `side-menus.ts` | `openQam`, `toggleQam`, `openPluginPanel`; `qamOpen`, `openSideMenu`, `sideMenuFor` |
+| `scroll-guard.ts` | stops Steam jumping the page when the Quick Access Menu opens/closes |
+| `keyboard.ts` | the `openOsk` ladder, `toggleOsk`, `kbFlag`, `findVkm`, `keyboardInDom` |
+| `windows.ts` | `promoteToTopLayer`, `otherSteamWindows`, `isGameWindow`, `steamElementAt` |
+| `bottom-bar.ts` | `steamBarRect`, `steamBarButtonAt`, `isClickable` |
+| `icons.tsx` | `MightyIcon`, `scanSteamIcons` (borrows Steam's own menu icons), `FALLBACK_ICONS` |
+| `screen-reader.ts`, `magnifier.ts`, `audio.ts` | `toggleScreenReader`; `toggleMagnifier` (backend `magnifier_toggle`); `cycleAudio`, `audioToast` |
+| **`ui/`** | `Boundary.tsx` (error boundary), `tooltips.tsx` (`useTip`) |
+| **`features/rows/`** | **Steam's sideways rows, for every feature that needs them** |
+| `scrollers.ts`, `box-art.ts` | `isScroller`, `looksLikePage`, `isShown`, `pickScroller`, `rowAt`; `artBand`, `rememberedArt` |
+| `middle-drag.ts` | `useMiddleDrag`, `useWheelRelease` |
+| **`features/row-arrows/`** | `HoverArrows.tsx` (hovered row), `all-rows.ts` ("Arrows on All Rows"), `placement.ts` (`arrowPlacement`, `visibleBand`), `FadeArrow.tsx`, `nav-hider.ts` |
+| **`features/docks/`** | `Dock.tsx` (one per dock) and its hooks `use-roll-out.ts`, `use-stays-usable.ts`, `use-yield-to-bar.ts` |
+| `shortcuts.tsx` | `SHORTCUTS` (every dock button action), `runShortcut` |
+| `new-dock.ts`, `layout.ts`, `styles.ts` | `newDock`, `DOCK_TEMPLATES`; `layout`, empty docks; `CSS` and sizes |
+| `glyphs.tsx`, `button-look.tsx`, `highlight.ts` | drawn symbols; what a button shows (`customGlyph`...); breathing and peeking |
+| **`features/`** | `clock/ClockButton.tsx`, `accessibility-page.tsx` (`AccessibilityShortcut`, `PluginTitle`), `auto-keyboard.ts` (`useAutoOsk`) |
+| **`overlay/`** | `Overlay.tsx`, `use-overlay-hidden.ts` (`useOverlayHidden`: hiding under the keyboard) |
+| **`panel/`** | `Content.tsx` (the whole panel), `DockSettings.tsx` (one dock) |
+| `Collapsible.tsx`, `open-groups.ts` | sections, groups, closers, `withoutLastLine` (dividers); which groups are open |
+| `custom-buttons.tsx`, `ChordRow.tsx`, `controls.tsx` | `KeyRow`, `actionOptions`; `ChordRow`, `useKeyListen`; `BelowDropdown`, `TickSlider` |
+| `add-dock-menu.tsx`, `ResetAllButton.tsx` | `popupMenu`, `showTemplateMenu`, `CORNERS`, `copyDock`, `addDock`; reset to defaults |
+
+**Variables shared between files.** A file can read another file's `let` but not assign to it, so the four that are
+changed from elsewhere have a setter beside them: `setCurrent`, `setPluginName`, `setLastScroller`, `setHaltMomentum`.
 
 `main.py`: constants and key map · `_WS` (minimal WebSocket client) · `Plugin`: start-up (`_main`), one-time
 upgrades, unload/uninstall, Game Mode, audio output, settings (`get_settings`, `set_settings`, `_clean_docks`,
@@ -76,9 +93,9 @@ handling, chord detection.
   through `dockCfg(settings, index)`, which fills any missing option from `DOCK_DEFAULTS`; write through
   `updateDock(index, patch)`. A fresh install gets `MAIN_DOCK` (bottom left; Home, Library, Quick Access,
   Keyboard), defined in both files.
-- **Adding a setting:** add it to `Settings` and `DEFAULTS` in `src/index.tsx` AND to `DEFAULTS` in `main.py`
+- **Adding a setting:** add it to `Settings` and `DEFAULTS` in `src/core/settings.ts` AND to `DEFAULTS` in `main.py`
   (same default). A per-dock option goes in `DockCfg` and `DOCK_DEFAULTS` (and `MAIN_DOCK` if the Main Dock's
-  differs) in `src/index.tsx` and in `DOCK_DEFAULTS` in `main.py` (`DOCK_KEYS` there is made from it). Saved
+  differs) in `src/core/settings.ts` and in `DOCK_DEFAULTS` in `main.py` (`DOCK_KEYS` there is made from it). Saved
   files that lack it get the default automatically (`dockCfg` on the frontend, `_clean_docks` on load).
 - **Removing a setting:** delete it from those same places. Old saved values are dropped on their own: the
   backend keeps only keys that are in its `DEFAULTS` and rewrites the file without the rest.
@@ -106,13 +123,13 @@ The "Remove cleanly" column says what to delete for a full removal. After removi
 | - dock button: magnifier | (a `SHORTCUTS` entry) | `toggleMagnifier` | `magnifier_toggle`, `_x_env`, `_xprop` | Delete the entry and the function. |
 | - dock button: audio output | (a `SHORTCUTS` entry) | `cycleAudio`, `audioToast` | `cycle_audio_output`, `_as_user` (pactl) | Delete the entry, the functions and the two backend methods. |
 | - dock buttons: Steam shortcuts | (`SHORTCUTS` entries) | `go(...)` paths, `qamTab`, `QAM_TABS`, `scanSteamIcons` | - | Delete entries; their fallback icons in `FALLBACK_ICONS`. |
-| - dock: give way to Steam's bottom bar | - | `steamBarRect`, `steamBarButtonAt`, the check in `Dock` | - | Delete the effect in `Dock` and the section. |
+| - dock: give way to Steam's bottom bar | - | `steamBarRect`, `steamBarButtonAt`, `useYieldToSteamBar` | - | Delete `use-yield-to-bar.ts` and its call in `Dock`, and `steam/bottom-bar.ts` (keep `bottomStack`). |
 | - dock: clear Steam's left menu | - | `followMenu` in `Dock`, `openSideMenu`, `STEAM_MENU_CLEARANCE` | - | Delete those. |
 | **Click-to-keyboard** | `autoOsk`, `autoOskWeb` (web pages), `dockOsk` (dock button) | `useAutoOsk`, `openOsk`, `toggleOsk`, `kbFlag`, `findVkm` | `_web_loop`, `_attach`, `_list_targets`, `WEB_JS`, `_WS` (web pages only) | Remove the hook call in `Overlay`, those functions and settings; the backend web watcher if the web part goes too. |
 | **Hiding under the keyboard** | - (always on) | `useOverlayHidden`, `keyboardInDom` | - | Needed by arrows and docks; remove only with them. |
 | **Mouse chords** | `chordEnabled`, `chordLmrAction`, `chordLmrKeys`, `chordSideAction`, `chordSideKeys`, `holdMs` | `ChordRow`, chord group in `Content`, `steam_menu_chord`/`qam_chord` listeners in the plugin entry | `_scan_loop`, `_is_mouse`, `_on_readable`, `_check_chord`, `_chord_wait`, `CHORDS` | Remove all of those. Root (the `plugin.json` flag) is needed for chords (`/dev/input`), key presses (`/dev/uinput`) and the audio button (runs `pactl` as the desktop user); the flag can go only if all three do. |
 | **Accessibility-page button** | `accessEntry` | `AccessibilityShortcut`, `openPluginPanel` | - | Remove `<AccessibilityShortcut>` from `Overlay`, the component and the setting (`openPluginPanel` is also used by a dock shortcut). |
-| **Scroll guard** (Quick Access opening/closing doesn't jump the page) | - (always on) | the "keeping the page where it was" section, `armScrollGuard` | - | Remove the `armScrollGuard` calls and the section. |
+| **Scroll guard** (Quick Access opening/closing doesn't jump the page) | - (always on) | `steam/scroll-guard.ts`, `armScrollGuard` | - | Remove the `armScrollGuard` calls and the file. |
 
 **Retiring a dock button action** (an entry in `SHORTCUTS`): buttons users already added keep their place but show
 "?" and do nothing (`customLabel`, `runShortcut`). To tidy them away, also drop buttons with that action in the
@@ -536,7 +553,7 @@ feature off" look like ~1.2 %; the benchmark now provides it, as real Steam does
 ## Testing
 
 `dev/README.md` explains how to run the tests, the benchmark and the type check, and what each test covers. The
-tests run the real `src/index.tsx` in a browser page with small stand-ins for Decky's packages, so they check the
+tests run the real frontend (`src/`) in a browser page with small stand-ins for Decky's packages, so they check the
 plugin's own logic, not Steam's. Behaviour on real Steam is checked by hand on the device, build by build.
 
 ## Audit notes (December 2026) and items for discussion

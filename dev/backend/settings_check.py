@@ -66,7 +66,7 @@ keys = ("dockScroll", "scrollLength", "scrollLoop", "scrollEdge", "scrollArrows"
 check("features: scrolling options kept, at most 50 buttons", ([o[0][k] for k in keys], len(o[0]["customButtons"])), ([True, 330, True, "shelf", False, "after"], 50))
 check("features: missing or wrong ones get their defaults", [o[1][k] for k in keys], [False, 240, False, "fade", True, "before"])
 import re
-ts = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/features/scroll-config.ts")).read()
+ts = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/core/scroll-config.ts")).read()
 ts = re.search(r"SCROLL_DEFAULTS: ScrollCfg = \{(.*?)\};", ts, re.S).group(1)
 ts = {k: json.loads(v) for k, v in re.findall(r"(\w+): ([^,\s]+)", ts)}
 check("features: same defaults in main.py and scroll-config.ts", ts, main.FEATURE_DOCK_DEFAULTS)

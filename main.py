@@ -2,7 +2,7 @@
 Mighty Mouse - backend.
 
 Jobs (each is a section below, marked "# ---- name ----"; see ARCHITECTURE.md for the feature map):
-  - settings      : stores the frontend's settings (DEFAULTS here must match DEFAULTS in src/index.tsx)
+  - settings      : stores the frontend's settings (DEFAULTS here must match DEFAULTS in src/core/settings.ts)
   - mouse chords  : watches mouse button events (read-only, nothing is grabbed or logged) and runs the
                     action chosen for a chord (open the Steam menu, press Esc, press custom keys)
   - virtual keys  : presses keys for custom dock buttons and the chords' custom keys (uinput)
@@ -53,7 +53,7 @@ EV_SYN = 0
 
 
 def _build_keymap():
-    """Key name -> Linux key code table, built from the names the frontend uses (see KEY_LABEL/CODE_TO_KEY in index.tsx)."""
+    """Key name -> Linux key code table, built from the names the frontend uses (see KEY_LABEL/CODE_TO_KEY in src/core/keys.ts)."""
     m = {
         "ESC": 1, "MINUS": 12, "EQUAL": 13, "BACKSPACE": 14, "TAB": 15,
         "LEFTBRACE": 26, "RIGHTBRACE": 27, "ENTER": 28, "LEFTCTRL": 29,
@@ -82,11 +82,11 @@ def _build_keymap():
 
 KEYMAP = _build_keymap()
 
-# Build label (keep equal to BUILD in src/index.tsx); logged at start-up.
-BUILD = "2026-12-28-x8"
+# Build label (keep equal to BUILD in src/core/build.ts); logged at start-up.
+BUILD = "2026-12-28-x9"
 
 # Options every dock has, their defaults for a new dock (and for any option a saved dock lacks), and the dock
-# a fresh install starts with. Mirrored in src/index.tsx (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
+# a fresh install starts with. Mirrored in src/core/settings.ts (DockCfg, DOCK_DEFAULTS, MAIN_DOCK). Every dock is
 # the same kind of thing; the first one is no different and can be removed like the others.
 DOCK_DEFAULTS = {
     "dockEnabled": True,       # "Show this Dock"
@@ -119,7 +119,7 @@ DOCK_DEFAULTS = {
     "tabOpacity": 60,          # the tab's own opacity in %
     "rollClick": False,        # roll-out with a visible tab: only a click on the tab rolls the dock out
 }
-# [features] Options of the features in src/features/ (mirrored from scroll-config.ts there).
+# [features] Options of the features in src/features/experimental/ (mirrored from src/core/scroll-config.ts).
 FEATURE_DOCK_DEFAULTS = {
     "dockScroll": False,       # "Scrolling Dock": a set length, its buttons scroll inside it
     "scrollLength": 240,       # px along the dock at 100 % size

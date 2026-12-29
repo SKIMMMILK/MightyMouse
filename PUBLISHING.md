@@ -16,7 +16,7 @@ decky-plugin-template README.
 ## Every release
 0. Run the tests, benchmark and type check (`dev/README.md`); compare the benchmark with `ARCHITECTURE.md`.
 1. Set `version` in `package.json` (e.g. 1.0.1) and update `CHANGELOG.md` / `RELEASE_NOTES.md`.
-2. Set `BUILD` in `src/index.tsx` and `main.py` to the same text.
+2. Set `BUILD` in `src/core/build.ts` and `main.py` to the same text.
 3. Publish a release on GitHub with a new tag `v` + version (`v1.0.1`), text from `RELEASE_NOTES.md`. The
    GitHub Action builds the ZIP and attaches it. Use `v1.1.0-rc.1` style tags, marked pre-release, for tests.
 4. Install that ZIP on a real device through Decky's Developer settings; test updating from the

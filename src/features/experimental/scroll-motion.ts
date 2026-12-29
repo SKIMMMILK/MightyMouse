@@ -2,7 +2,7 @@
 // on after a flick, and springing back from an end. One animation loop, which only runs while something moves.
 import { bound, mod, type Strip } from "./scroll-math";
 
-// The same coasting as the middle-mouse drag on Steam's own rows (useMiddleDrag in index.tsx): per 16 ms frame the
+// The same coasting as the middle-mouse drag on Steam's own rows (useMiddleDrag in rows/middle-drag.ts): per 16 ms frame the
 // speed drops to 94 %, and a release slower than 2 px a frame does not coast.
 const COAST = 0.94;
 const COAST_START = 2;

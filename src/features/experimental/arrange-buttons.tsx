@@ -1,7 +1,7 @@
 // "Rearrange Dock Buttons" (Custom Buttons): every button of the dock gets a small tab with a grip line on the side
 // away from the dock's screen edge. Drag a tab (or the button itself) along the dock: the button lifts and follows,
 // and the others slide over to make room, like moving apps on a phone.
-// The dock's real buttons are moved (by transform only); index.tsx redraws them in the new order after saving.
+// The dock's real buttons are moved (by transform only); Dock.tsx redraws them in the new order after saving.
 import { PointerEvent as RPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { askOrEnd, ComeBack, edit, EditFrame, patchEdit, startEdit } from "./edit-mode";
 import { FEATURES } from "./flags";

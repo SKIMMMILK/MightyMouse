@@ -15,7 +15,7 @@ Needs Node.js 18 or newer.
 
     npm test              # builds the test bundle and runs every test; outputs go to test-rig/results/
     npm run bench         # CPU benchmark (about 3 minutes); compare with the table in ARCHITECTURE.md
-    npm run typecheck     # type check of src/index.tsx, also reports unused variables
+    npm run typecheck     # type check of src/, unused variables, and which folder imports which
     npm run check-backend # main.py's settings: fresh install, reloading, repairs, converting old files (Python only)
 
 To compare two versions of the code, run the tests on each and compare the folders:
@@ -34,7 +34,7 @@ most time (used to find what to make cheaper).
 
 ## How it works
 
-`test-rig/build.js` bundles the real `src/index.tsx` with `@decky/api` and `@decky/ui` replaced by small stand-ins
+`test-rig/build.js` bundles the real frontend (`src/`, from `src/index.tsx`) with `@decky/api` and `@decky/ui` replaced by small stand-ins
 (`stub_api.js`, `stub_ui.js`) into `out.js`. The test pages (`page*.html`) imitate the parts of Steam's screen the
 plugin works with: game rows, the top bar and clock, a bottom bar. Each test opens a page in a headless Chromium,
 sets the settings it needs (`window.__settings`), mounts the overlay or the settings panel and reports what it sees.

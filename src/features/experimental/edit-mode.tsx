@@ -72,7 +72,7 @@ export function askOrEnd() {
   else endEdit(false);
 }
 
-// ---- for index.tsx's Dock ----
+// ---- for Dock.tsx ----
 // The dock with the draft place in it, while it is being moved.
 export function draftOf<T extends DockLike>(d: T, e: Edit | null): T {
   return e && e.mode === "move" && e.id === d.id ? { ...d, dockX: e.x, dockY: e.y } : d;

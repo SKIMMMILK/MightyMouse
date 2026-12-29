@@ -1,4 +1,4 @@
-// Switches for the features that live in src/features/. Off: nothing of the feature is offered or runs, and a
+// Switches for the features that live in this folder. Off: nothing of the feature is offered or runs, and a
 // dock that uses it is drawn as an ordinary dock (its saved options are kept). So this folder can be merged into
 // the main line at any time with everything off, and each feature switched on when it is wanted.
 export const FEATURES = {

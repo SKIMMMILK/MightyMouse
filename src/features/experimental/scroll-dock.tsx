@@ -1,6 +1,6 @@
 // Dock Scrolling: a dock of a set length whose buttons scroll inside it, with an optional arrow at each end and an
-// optional trackbar along it. index.tsx draws the buttons as always and hands them over; this only places them.
-//   <div data-ma-frame>                    the dock's box: its place, size, backdrop and roll-out come from index.tsx
+// optional trackbar along it. Dock.tsx draws the buttons as always and hands them over; this only places them.
+//   <div data-ma-frame>                    the dock's box: its place, size, backdrop and roll-out come from Dock.tsx
 //     trackbar, then (or after)
 //     arrow | <div data-ma-dock> buttons | arrow     (the same element as an ordinary dock's, holding only buttons)
 // Ways to scroll: mouse wheel, arrows (click: a screenful, hold: keeps going), middle-mouse drag, a finger, the
@@ -11,7 +11,7 @@ import {
 } from "react";
 import { FEATURES } from "./flags";
 import { clamp, kit, makeStore, screenOf, type DockLike } from "./kit";
-import { SCROLL_DEFAULTS, SCROLL_MIN, type ScrollCfg } from "./scroll-config";
+import { SCROLL_DEFAULTS, SCROLL_MIN, type ScrollCfg } from "../../core/scroll-config";
 import { ARROW, centreOn, fadeEnds, makeStrip, pageFrom, placeOf, seen, TRACK, trackBits, trackRatio, type Strip } from "./scroll-math";
 import { ScrollMotion } from "./scroll-motion";
 

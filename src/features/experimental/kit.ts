@@ -1,11 +1,12 @@
-// The one doorway between src/features/ and the rest of the plugin. Nothing in this folder imports index.tsx:
+// The one doorway between this folder and the rest of the plugin (docks and panel use this folder, so it cannot
+// import them back). Nothing in here imports anything outside it except core/scroll-config.ts:
 // everything a feature needs from it is listed in `Kit` and handed over once, by setKit() in index.tsx. If
 // something is renamed or rebuilt there, only that hand-over changes, never the features.
 import { useEffect, useState } from "react";
-import type { ScrollCfg } from "./scroll-config";
+import type { ScrollCfg } from "../../core/scroll-config";
 
 export type Anchor = "topRight" | "topLeft" | "bottomRight" | "bottomLeft";
-// The dock options the features read (index.tsx's DockCfg has these and more).
+// The dock options the features read (DockCfg in core/settings.ts has these and more).
 export type DockLike = ScrollCfg & {
   id: string;
   customButtons: { id: string }[];
