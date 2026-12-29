@@ -12,10 +12,15 @@ import { FadeArrow } from "./FadeArrow";
 import { createAllRows } from "./all-rows";
 import { createNavHider } from "./nav-hider";
 
+// Scrolling while an arrow is held down (see HOLD_MS in FadeArrow.tsx).
 const HOLD_SPEED = 0.85;
 const HOLD_RAMP_S = 0.15;
 const HOLD_STOP_S = 0.2;
 
+// The ‹ › arrows that appear at the ends of whichever game row the mouse is over.
+// Flow: mouse move -> find the row under the pointer (findAt) -> adopt it -> measure() places the arrows.
+// Many details exist to prevent flicker: DEADBAND (ignore a hovered tile lifting), keeping the previous
+// position mid-animation, END_HIDE_MS (fade at row ends) and the grace period after clicks/drags.
 export const HoverArrows: FC<{ doc: Document }> = ({ doc }) => {
   const s = useSettings();
   const arrowsOn = s.navAll && s.arrows; // the Mouse Navigation section switch and the arrows' own

@@ -119,6 +119,8 @@ function withoutLastLine(node: ReactNode): ReactNode {
   }
   return items;
 }
+// A collapsible group that slides open (content is removed from the tree when closed,
+// so gamepad focus can't land on hidden rows).
 // nested: a subsection inside a subsection (Dock Location, Dock Appearance, Custom Buttons): a slimmer bar
 // with no dividers between them while shut; open, a line closes it off.
 // endLine: the group draws its own divider: under the bar while shut, and below everything in it while
@@ -513,7 +515,6 @@ const SectionSwitch: FC<{ on: boolean; set: (on: boolean) => void; title: string
   );
 };
 
-// The plugin's settings panel (shown in the Quick Access menu), section by section.
 // "Advanced Appearance Settings" / "Hide Advanced Appearance Settings" at the bottom of Dock Appearance ("Hide All
 // ..." while the Rollout Advanced Settings show too: it hides both, and is the only way to hide those). Hiding
 // brings Dock Appearance's bar to near the top of the panel, so the whole (now shorter) group is in view.

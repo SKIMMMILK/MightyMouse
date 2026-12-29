@@ -14,8 +14,6 @@ export const BelowDropdown: FC<ComponentProps<typeof DropdownItem>> = (props) =>
     childrenContainerWidth: "max",
   });
 
-// A collapsible group that slides open (content is removed from the tree when closed,
-// so gamepad focus can't land on hidden rows).
 // A slider with a "Default" mark, so a usual spot can be found again without eyeballing it (Steam also
 // offers its reset-to-default action for it). Steam spaces its marks evenly from the lowest to the
 // highest value, so they are laid out at the widest even spacing that lands on the default. With

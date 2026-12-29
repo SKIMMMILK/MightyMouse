@@ -15,9 +15,6 @@ export function layout(s: DockCfg, win: Window) {
   return { W, H, right, top, zl, zt, zr: zl + s.zoneW, zb: zt + s.zoneH };
 }
 
-// A dock: a row or column of the user's buttons (key presses and Steam shortcuts).
-// Always visible, or (hover mode) rolled out from a hot zone. Also does its OWN hit-testing for the
-// case where Steam's left-hand panel is in front of the dock for input although it is drawn behind it.
 // A switched-off stand-in for a dock that does not exist (keeps the hooks below unconditional).
 export const NO_DOCK: DockCfg = { ...DOCK_DEFAULTS, id: "", dockEnabled: false, customButtons: [] };
 // What an empty dock shows (breathing, where its buttons will go) while its settings are hovered or focused.

@@ -17,6 +17,9 @@ import { useDockStaysUsable } from "./use-stays-usable";
 import { useBreathe, usePeek } from "./highlight";
 import { customGlyph, customLabel, customTip, customW } from "./button-look";
 
+// A dock: a row or column of the user's buttons (key presses and Steam shortcuts).
+// Always visible, or (hover mode) rolled out from a hot zone. Also does its OWN hit-testing for the
+// case where Steam's left-hand panel is in front of the dock for input although it is drawn behind it.
 export const Dock: FC<{ doc: Document; index: number }> = ({ doc, index }) => {
   const st = useSettings();
   const s = (docksShown(st) ? dockCfg(st, index) : null) ?? NO_DOCK;

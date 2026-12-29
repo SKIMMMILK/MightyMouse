@@ -22,7 +22,7 @@ export type Settings = {
   arrows: boolean; // hover arrows on game rows
   arrowsAll: boolean; // arrows on every scrollable row on screen, not only the hovered one
   docksAll: boolean; // the Dock section's switch: off hides every dock and its settings
-  docks: DockCfg[]; // every dock (at most MAX_DOCKS), in the panel's order; see "docks" below
+  docks: DockCfg[]; // every dock (at most MAX_DOCKS), in the panel's order; see DockCfg
   middleDrag: boolean; // hold the middle mouse button on a row and drag to slide it
   clockHover: boolean; // the clock shortcut lights up when hovered, like Steam's other top-bar buttons
   navAll: boolean; // Mouse Navigation's section switch: off turns off its arrows and middle-drag (both keep their own settings)
@@ -44,7 +44,7 @@ export type Settings = {
   holdMs: number;
 };
 
-// ---- dock defaults (used by DEFAULTS below; the rest of the docks code is under "docks") ----
+// ---- dock defaults (used by DEFAULTS below; the docks themselves are in features/docks/) ----
 // The usual Distance from Top/Bottom Edge for each corner, shown as the slider's Default marker (and what its
 // reset goes back to), measured on a Legion Go so the dock's buttons line up with Steam's bars: 5 from the top,
 // 1 from the bottom. Switching corners keeps the user's distance; only the marker moves.
@@ -120,7 +120,6 @@ export function setPluginName(name: string) {
 // Fires when the settings (or the plugin's name) change (see useSettings).
 export const settingsSignal = makeSignal();
 
-// Applies a settings change immediately in the UI, then saves it through the backend.
 // Every dock is the same kind of thing: an entry in settings.docks with these options and its own buttons
 // (the first dock is no different; any dock can be removed). One component draws any dock and one settings
 // block edits any dock. DOCK_KEYS / DOCK_DEFAULTS / MAIN_DOCK are mirrored in main.py.
@@ -189,6 +188,7 @@ export function updateDock(index: number, patch: Partial<DockCfg>) {
   update({ docks: current.docks.map((d, i) => (i === index ? { ...d, ...patch } : d)) });
 }
 
+// Applies a settings change immediately in the UI, then saves it through the backend.
 export function update(patch: Partial<Settings>) {
   current = { ...current, ...patch };
   settingsSignal.notify();

@@ -62,7 +62,6 @@ const wantsListen = (id: string) => !!listenFor && listenFor.id === id && Date.n
 
 // The custom button whose settings should be scrolled back into view after the panel is rebuilt.
 let returnTo: string | null = null;
-// One editable custom button: label, action (Steam shortcut or listened keys), remove.
 // The "Action" list of a custom button (also the menu "Add a Custom Button" opens): Custom Keys, the key
 // presets (with the audio output switch among the media keys), then Steam's shortcuts.
 export const actionOptions = (): { data: string; label: string }[] => [
@@ -84,6 +83,7 @@ export function newCustomButton(choice: string): CustomButton {
   return { id, label: "", keys: [], custom: true };
 }
 
+// One editable custom button: label, action (Steam shortcut or listened keys), remove.
 export const KeyRow: FC<{
   b: CustomButton;
   onChange: (b: CustomButton) => void;

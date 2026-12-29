@@ -5,10 +5,6 @@ import { isScroller, isShown, rowActivity } from "../rows/scrollers";
 import { artBand, rememberedArt } from "../rows/box-art";
 import { arrowPlacement, DEADBAND, rowKey, steadyBand, View } from "./placement";
 
-// Many details exist to prevent flicker: DEADBAND (ignore a hovered tile lifting), keeping the previous
-// position mid-animation, END_HIDE_MS (fade at row ends) and the grace period after clicks/drags.
-// HoverArrows (below) is one long effect that follows the pointer; these two parts have their own state
-// and are made once per run of it.
 type ArrowRefs = {
   tRef: { current: HTMLElement | null };
   suppressUntil: { current: number };
