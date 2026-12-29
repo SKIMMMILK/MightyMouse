@@ -1,7 +1,7 @@
 #!/bin/bash
-# Type-checks src/index.tsx against small type stand-ins (stubs.d.ts), with no installed packages needed.
-# Also reports unused variables and parameters. (With the real packages installed, `pnpm tsc --noEmit`
+# Type-checks everything in src/ against small type stand-ins (stubs.d.ts), with no installed packages needed.
+# Also reports unused variables, parameters and imports. (With the real packages installed, `pnpm tsc --noEmit`
 # in the repository root checks against Decky's real types instead.)
 cd "$(dirname "$0")"
-cp ../../src/index.tsx index.tsx && npx --no-install tsc -p tsconfig.json; s=$?; rm -f index.tsx
+npx --no-install tsc -p tsconfig.json; s=$?
 [ $s -eq 0 ] && echo "type check OK"; exit $s
